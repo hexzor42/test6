@@ -67,11 +67,8 @@ class MessengerFirebaseService : FirebaseMessagingService() {
         val notifId = chatId?.hashCode() ?: 1
         try {
             nm.notify(notifId, builder.build())
-            // ShortcutBadger для Xiaomi/Samsung/Huawei/Oppo — те не берут setNumber
             if (badge != null) {
                 try { com.messenger.app.data.local.BadgeHelper.apply(applicationContext, badge) } catch (_: Exception) {}
-                // Samsung также требует связь бейджа с уведомлением — костыль
-                try { me.leolin.shortcutbadger.ShortcutBadger.applyNotification(applicationContext, builder.build(), badge) } catch (_: Exception) {}
             }
         } catch (e: Exception) {
             android.util.Log.e("FCM", "notify failed", e)
