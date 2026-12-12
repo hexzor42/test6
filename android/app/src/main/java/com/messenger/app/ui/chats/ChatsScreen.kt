@@ -228,7 +228,8 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
-            CaduceiAvatar(url = chat.avatarUrl?.let { ApiFactory.fileUrl(it) }, fallback = (chat.title?.take(1) ?: "#").uppercase(), size = 48.dp, showOnline = chat.otherUser?.online == true)
+            val avatarUrlForRow = chat.avatarUrl ?: chat.otherUser?.avatarUrl
+            CaduceiAvatar(url = avatarUrlForRow?.let { ApiFactory.fileUrl(it) }, fallback = (chat.title ?: chat.otherUser?.displayName ?: "#").take(1).uppercase(), size = 48.dp, showOnline = chat.otherUser?.online == true)
             if (chat.otherUser?.online == true) {
                 // online dot already in avatar component but keep
             }
