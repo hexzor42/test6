@@ -65,8 +65,9 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     var recordSec by remember { mutableStateOf(0) }
     LaunchedEffect(isRecording) { recordSec = 0; while(isRecording) { delay(1000); recordSec++ } }
 
-    // load
+    // load + join socket room (иначе message:new не придёт)
     LaunchedEffect(chatId) {
+        try { socket.joinChat(chatId) } catch (_: Exception) {}
         try { meId = api.me().id } catch (_: Exception) {}
         try { detail = api.chatDetail(chatId) } catch (_: Exception) {}
         try {
