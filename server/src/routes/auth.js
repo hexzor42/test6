@@ -62,10 +62,9 @@ router.post('/send-code', async (req, res) => {
   console.log(`[auth] OTP ${code} -> ${normalized}`);
 
   // отвечаем сразу, письмо — фоном с таймаутом
-  // ВАЖНО: пока SMTP заблокирован на VPS (Timeweb по умолчанию блокирует 25/465/587), отдаем код в ответ для теста
-  // Убрать code из ответа когда SMTP разблокируют
-  const isDebug = process.env.SMTP_DEBUG === '1' || true; // временно true
-  res.json({ ok: true, code: isDebug ? code : undefined });
+  const isDebug = process.env.SMTP_DEBUG === '1';
+  // в debug режиме отдаем код для теста, иначе только ok
+  res.json({ ok: true, ...(isDebug ? { code } : {}) });
 
   // фоновая отправка (не блокирует ответ)
   sendOtpEmail(normalized, code).then(() => {

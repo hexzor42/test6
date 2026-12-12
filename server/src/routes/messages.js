@@ -176,6 +176,8 @@ router.post('/chats/:id/read', (req, res) => {
   const lastId = Number(req.body?.lastId) || 0;
   if (!memberOf.get(chatId, req.userId)) return res.status(403).json({ error: 'Not a member' });
   setLastRead.run(lastId, chatId, req.userId);
+  // уведомить владельца, чтобы бейдж обновился
+  try { req.app.locals.io.to(`user:${req.userId}`).emit('chat:updated', { chatId }); } catch(_){}
   res.json({ ok: true });
 });
 

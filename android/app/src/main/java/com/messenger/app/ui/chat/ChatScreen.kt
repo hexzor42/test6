@@ -4,8 +4,10 @@ import android.Manifest
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -101,6 +103,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 if (key != null) msgs.map { m -> if (m.isEncrypted && m.text != null) try { m.copy(text = crypto.aesDecrypt(m.text!!, key)) } catch (_: Exception) { m } else m } else msgs
             } else msgs
             messages = dec
+            // п.2 — сразу помечаем прочитанным, иначе бейдж 18 не уходит
+            try { dec.lastOrNull()?.id?.let { api.markRead(chatId, mapOf("lastId" to it)) } } catch(_:Exception){}
         } catch (_: Exception) {}
     }
     // socket listeners
@@ -113,7 +117,10 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     if (k != null) try { msg = msg.copy(text = crypto.aesDecrypt(txt, k)) } catch (_: Exception) {}
                 }
             }
-            if (msg.chatId == chatId) { messages = messages + msg; try { soundManager.playReceived() } catch (_: Exception) {} }
+            if (msg.chatId == chatId) { messages = messages + msg; try { soundManager.playReceived() } catch (_: Exception) {}
+                // авто-read пока чат открыт
+                try { api.markRead(chatId, mapOf("lastId" to msg.id)) } catch(_:Exception){}
+            }
         }}
         launch { socket.deleted.collect { e -> if (e.chatId == chatId) messages = messages.map { if (it.id == e.id) it.copy(deleted = true, text = null, fileUrl = null) else it } } }
         launch { socket.pinned.collect { e -> if (e.chatId == chatId) detail = detail?.copy(pinnedMessageIds = if (e.pinned) detail!!.pinnedMessageIds + e.messageId else detail!!.pinnedMessageIds - e.messageId) } }
@@ -376,7 +383,7 @@ private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit
     }
 }
 
-@androidx.compose.foundation.ExperimentalFoundationApi
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}) {
     var showMenu by remember { mutableStateOf(false) }

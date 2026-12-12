@@ -313,6 +313,10 @@ try { db.exec(`ALTER TABLE messages ADD COLUMN is_encrypted INTEGER NOT NULL DEF
 try { db.exec(`ALTER TABLE chats ADD COLUMN is_encrypted INTEGER NOT NULL DEFAULT 0`); } catch {}
 try { db.exec(`ALTER TABLE users ADD COLUMN public_key TEXT`); } catch {}
 try { db.exec(`ALTER TABLE users ADD COLUMN email TEXT`); } catch {}
+try { db.exec(`ALTER TABLE users ADD COLUMN last_name TEXT`); } catch {}
+try { db.exec(`ALTER TABLE users ADD COLUMN middle_name TEXT`); } catch {}
+try { db.exec(`ALTER TABLE users ADD COLUMN bio TEXT`); } catch {}
+try { db.exec(`ALTER TABLE users ADD COLUMN url TEXT`); } catch {}
 try { db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)`); } catch {}
 const now = () => Date.now();
 
@@ -321,11 +325,11 @@ const insertUser = db.prepare('INSERT INTO users (username, display_name, email,
 const userByUsername = db.prepare('SELECT * FROM users WHERE username = ?');
 const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
 const userById = db.prepare('SELECT * FROM users WHERE id = ?');
-const updateProfile = db.prepare('UPDATE users SET display_name = ?, avatar_url = ? WHERE id = ?');
+const updateProfile = db.prepare('UPDATE users SET display_name = ?, avatar_url = ?, last_name = ?, middle_name = ?, bio = ?, url = ? WHERE id = ?');
 const updatePublicKey = db.prepare('UPDATE users SET public_key = ? WHERE id = ?');
 const updateLastSeen = db.prepare('UPDATE users SET last_seen = ? WHERE id = ?');
 const searchUsers = db.prepare(`
-  SELECT id, username, display_name, avatar_url, last_seen, public_key, is_verified, verified_badge, verified_at, is_admin
+  SELECT id, username, display_name, avatar_url, last_name, middle_name, bio, url, last_seen, public_key, is_verified, verified_badge, verified_at, is_admin
   FROM users WHERE id != ? AND (username LIKE ? OR display_name LIKE ?)
   ORDER BY display_name LIMIT 20
 `);
@@ -334,7 +338,8 @@ function publicUser(row, onlineSet) {
   return {
     id: row.id, username: row.username, displayName: row.display_name,
     email: row.email || null,
-    avatarUrl: row.avatar_url || null, lastSeen: row.last_seen || null,
+    avatarUrl: row.avatar_url || null, lastName: row.last_name || null, middleName: row.middle_name || null, bio: row.bio || null, url: row.url || null,
+    lastSeen: row.last_seen || null,
     publicKey: row.public_key || null,
     isVerified: !!row.is_verified,
     verifiedBadge: row.verified_badge || 'blue',
@@ -349,7 +354,7 @@ const insertChat = db.prepare('INSERT INTO chats (type, title, avatar_url, owner
 const addMember = db.prepare('INSERT OR IGNORE INTO chat_members (chat_id, user_id, role) VALUES (?, ?, ?)');
 const chatById = db.prepare('SELECT * FROM chats WHERE id = ?');
 const memberOf = db.prepare('SELECT * FROM chat_members WHERE chat_id = ? AND user_id = ?');
-const membersOf = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_seen, u.public_key, u.is_verified, u.verified_badge, u.verified_at, u.is_admin, cm.role FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
+const membersOf = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_name, u.middle_name, u.bio, u.url, u.last_seen, u.public_key, u.is_verified, u.verified_badge, u.verified_at, u.is_admin, cm.role FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
 const findDirectChat = db.prepare(`SELECT c.id FROM chats c JOIN chat_members m1 ON m1.chat_id = c.id AND m1.user_id = ? JOIN chat_members m2 ON m2.chat_id = c.id AND m2.user_id = ? WHERE c.type = 'direct' LIMIT 1`);
 const setEncryptedChat = db.prepare('UPDATE chats SET is_encrypted = ? WHERE id = ?');
 const chatListRows = db.prepare(`

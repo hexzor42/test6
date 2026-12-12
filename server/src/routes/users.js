@@ -25,11 +25,19 @@ router.get('/users/:id', (req, res) => {
   res.json(publicUser(u, new Set(req.app.locals.onlineUsers.keys())));
 });
 
-// PUT /api/users/me  { displayName, avatarUrl }
+// PUT /api/users/me  { displayName, lastName, middleName, bio, url, avatarUrl }
 router.put('/users/me', (req, res) => {
   const u = userById.get(req.userId);
-  const { displayName, avatarUrl } = req.body || {};
-  updateProfile.run(displayName || u.display_name, avatarUrl ?? u.avatar_url, req.userId);
+  const { displayName, lastName, middleName, bio, url, avatarUrl } = req.body || {};
+  updateProfile.run(
+    displayName || u.display_name,
+    avatarUrl !== undefined ? avatarUrl : u.avatar_url,
+    lastName !== undefined ? lastName : u.last_name,
+    middleName !== undefined ? middleName : u.middle_name,
+    bio !== undefined ? bio : u.bio,
+    url !== undefined ? url : u.url,
+    req.userId
+  );
   res.json(publicUser(userById.get(req.userId)));
 });
 

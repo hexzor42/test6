@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.buffer
 import java.io.IOException
 
 data class UploadState(val progress: Int = 0, val status: String = "idle", val url: String? = null, val error: String? = null)
@@ -75,6 +76,6 @@ class ProgressRequestBody(private val delegate: RequestBody, private val onProgr
                 if (total > 0) onProgress(((written*100)/total).toInt())
             }
         }
-        delegate.writeTo(okio.buffer(counting))
+        delegate.writeTo(counting.buffer())
     }
 }
