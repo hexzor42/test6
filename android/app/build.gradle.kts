@@ -64,4 +64,6 @@ dependencies {
     implementation("com.google.accompanist:accompanist-permissions:0.32.0")
     // WorkManager for offline queue (п.3/14 ТЗ)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+    // ShortcutBadger — бейдж на иконке для Xiaomi/Samsung/Huawei/Oppo (Android 8-13 legacy)
+    implementation("me.leolin:shortcutbadger:1.1.22")
 }

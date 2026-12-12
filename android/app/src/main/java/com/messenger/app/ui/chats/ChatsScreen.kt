@@ -66,9 +66,17 @@ fun ChatsScreen(
     // локальный пин - must be before filtered
     var pinnedIds by remember { mutableStateOf(setOf<Int>()) }
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     suspend fun refresh() {
         try { chats = api.chats() } catch (_: Exception) {} finally { loading = false }
         try { stories = api.storiesFeed() } catch (_: Exception) {}
+    }
+    // синхронизируем бейдж на иконке с сервером
+    LaunchedEffect(chats) {
+        try {
+            val total = chats.sumOf { it.unread }
+            com.messenger.app.data.local.BadgeHelper.apply(ctx, total)
+        } catch (_: Exception) {}
     }
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(Unit) { socket.chatUpdated.collect { refresh() } }

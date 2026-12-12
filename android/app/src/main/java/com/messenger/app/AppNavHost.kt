@@ -46,7 +46,7 @@ fun AppNavHost() {
         start = if (session.isLoggedIn()) "chats" else "auth"
         if (start == "chats") {
             socket.connect()
-            try { PushManager.register(api) } catch (_: Exception) {}
+            try { PushManager.register(api, ctx) } catch (_: Exception) {}
         }
     }
     if (start == null) return
@@ -65,7 +65,7 @@ fun AppNavHost() {
                 scope.launch {
                     session.save(token, userId)
                     socket.connect()
-                    try { PushManager.register(api) } catch (_:Exception){}
+                    try { PushManager.register(api, ctx) } catch (_:Exception){}
                     try { val pub=crypto.publicKey(); api.uploadPublicKey(mapOf("publicKey" to pub)) } catch(e: Exception){}
                     nav.navigate("chats") { popUpTo("auth"){inclusive=true} }
                 }
