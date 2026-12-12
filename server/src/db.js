@@ -697,12 +697,32 @@ const upsertChatKey = db.prepare('INSERT OR REPLACE INTO chat_keys (chat_id, use
 const chatKeyForUser = db.prepare('SELECT encrypted_key FROM chat_keys WHERE chat_id = ? AND user_id = ?');
 const chatKeysForChat = db.prepare('SELECT user_id, encrypted_key FROM chat_keys WHERE chat_id = ?');
 
+// OTP for email login
+db.exec(`
+CREATE TABLE IF NOT EXISTS otp_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL,
+  code TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_otp_email_code ON otp_codes(email, code);
+`);
+const insertOtp = db.prepare('INSERT INTO otp_codes (email, code, created_at, expires_at) VALUES (?, ?, ?, ?)');
+const getValidOtp = db.prepare('SELECT * FROM otp_codes WHERE email = ? AND code = ? AND used = 0 AND expires_at > ? ORDER BY created_at DESC LIMIT 1');
+const markOtpUsed = db.prepare('UPDATE otp_codes SET used = 1 WHERE id = ?');
+const deleteExpiredOtp = db.prepare('DELETE FROM otp_codes WHERE expires_at < ?');
+const clearOtpForEmail = db.prepare('DELETE FROM otp_codes WHERE email = ? AND used = 0');
+setInterval(() => { try { deleteExpiredOtp.run(now()); } catch {} }, 5 * 60 * 1000);
+
 const upsertPushToken = db.prepare('INSERT OR IGNORE INTO push_tokens (user_id, token, created_at) VALUES (?, ?, ?)');
 const tokensForChat = db.prepare(`SELECT pt.token FROM push_tokens pt WHERE pt.user_id IN (SELECT user_id FROM chat_members WHERE chat_id = ? AND user_id != ?)`);
 const deletePushToken = db.prepare('DELETE FROM push_tokens WHERE token = ?');
 
 module.exports = {
   db, now, publicUser, userById, userByUsername, insertUser, updateProfile, updatePublicKey, updateLastSeen, searchUsers,
+  insertOtp, getValidOtp, markOtpUsed, clearOtpForEmail,
   insertChat, addMember, chatById, memberOf, membersOf, findDirectChat, chatList, chatDetail, setLastRead, setEncryptedChat,
   getMessages, addMessage, toggleReaction, messageById, editMessage, deleteMessage, togglePin, searchMessages,
   insertPollOption, votesForMessage, addVote, removeVotesForUser,

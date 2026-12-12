@@ -14,6 +14,8 @@ interface ApiService {
 
     @POST("api/auth/register") suspend fun register(@Body body: Map<String, String>): AuthResponse
     @POST("api/auth/login") suspend fun login(@Body body: Map<String, String>): AuthResponse
+    @POST("api/auth/send-code") suspend fun sendCode(@Body body: Map<String, String>): Map<String, Any>
+    @POST("api/auth/verify-code") suspend fun verifyCode(@Body body: Map<String, String>): AuthResponse
     @GET("api/auth/me") suspend fun me(): UserDto
     @GET("api/users/search") suspend fun searchUsers(@Query("q") q: String): List<UserDto>
     @GET("api/users/{id}") suspend fun userById(@Path("id") id: Int): UserDto
