@@ -354,7 +354,7 @@ const insertChat = db.prepare('INSERT INTO chats (type, title, avatar_url, owner
 const addMember = db.prepare('INSERT OR IGNORE INTO chat_members (chat_id, user_id, role) VALUES (?, ?, ?)');
 const chatById = db.prepare('SELECT * FROM chats WHERE id = ?');
 const memberOf = db.prepare('SELECT * FROM chat_members WHERE chat_id = ? AND user_id = ?');
-const membersOf = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_name, u.middle_name, u.bio, u.url, u.last_seen, u.public_key, u.is_verified, u.verified_badge, u.verified_at, u.is_admin, cm.role FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
+const membersOf = db.prepare(`SELECT u.id, u.username, u.display_name, u.avatar_url, u.last_name, u.middle_name, u.bio, u.url, u.last_seen, u.public_key, u.is_verified, u.verified_badge, u.verified_at, u.is_admin, cm.role, cm.last_read_at FROM chat_members cm JOIN users u ON u.id = cm.user_id WHERE cm.chat_id = ?`);
 const findDirectChat = db.prepare(`SELECT c.id FROM chats c JOIN chat_members m1 ON m1.chat_id = c.id AND m1.user_id = ? JOIN chat_members m2 ON m2.chat_id = c.id AND m2.user_id = ? WHERE c.type = 'direct' LIMIT 1`);
 const setEncryptedChat = db.prepare('UPDATE chats SET is_encrypted = ? WHERE id = ?');
 const chatListRows = db.prepare(`
@@ -393,7 +393,7 @@ function chatList(userId, onlineSet) {
 function chatDetail(chatId, onlineSet, viewerId = null) {
   const c = chatById.get(chatId);
   if (!c) return null;
-  const members = membersOf.all(chatId).map((m) => ({ ...publicUser(m, onlineSet), role: m.role }));
+  const members = membersOf.all(chatId).map((m) => ({ ...publicUser(m, onlineSet), role: m.role, lastReadAt: m.last_read_at }));
   const pinned = db.prepare('SELECT message_id FROM pinned_messages WHERE chat_id = ? ORDER BY pinned_at DESC').all(chatId).map(r=>r.message_id);
   // unread для текущего пользователя
   let unread = 0;

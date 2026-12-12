@@ -129,8 +129,11 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1) }
     LaunchedEffect(searchQ) { if (searchQ.length >= 2) try { searchRes = api.searchMessages(chatId, searchQ) } catch (_: Exception) {} else searchRes = emptyList() }
 
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    var showAttachSheet by remember { mutableStateOf(false) }
+    var selectedImageUrl by remember { mutableStateOf<String?>(null) }
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun handlePickedUri(uri: Uri) {
         scope.launch {
             try {
                 val url = uploadManager.uploadFile(uri) ?: return@launch
@@ -144,9 +147,11 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 }
                 try {
                     socket.sendMessage(chatId, text = toSend, type = type, fileUrl = url, isEncrypted = enc)
-                    if (toSend != null) { input = ""; replyTo = null; draftManager.clearDraft(chatId) }
+                    if (toSend != null) { input = ""; replyTo = null; draftManager.clearDraft(chatId) } else {
+                        // если только файл без текста — тоже чистим reply
+                        replyTo = null
+                    }
                 } catch (e: Exception) {
-                    // offline: enqueue
                     offlineQueue.enqueue(chatId, text=toSend, type=type, fileUrl=url, replyTo=replyTo?.id, isEncrypted=enc)
                     pendingList = offlineQueue.pendingForChat(chatId)
                     offlineQueue.scheduleRetry()
@@ -154,6 +159,23 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             } catch (_: Exception) {}
         }
     }
+
+    val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) handlePickedUri(uri)
+    }
+    val cameraPicker = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok && cameraUri != null) handlePickedUri(cameraUri!!)
+    }
+    val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val f = java.io.File(ctx.cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+            cameraUri = u
+            cameraPicker.launch(u)
+        }
+    }
+    // совместимость: старый filePicker теперь делегирует в galleryPicker
+    val filePicker = galleryPicker
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) { try { recorder.start(); isRecording = true } catch (_: Exception) {} }
     }
@@ -279,7 +301,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { filePicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
+                    IconButton(onClick = { showAttachSheet = true }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 11.dp, vertical = 8.dp)) {
                         OutlinedTextField(value = input, onValueChange = { input = it; if (it.isNotEmpty()) scope.launch { socket.sendTyping(chatId, true) } else scope.launch { socket.sendTyping(chatId, false) } }, placeholder = { Text("Сообщение…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f)) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary), singleLine = false)
                     }
@@ -332,13 +354,17 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 }
                 items(messages, key = { it.id }) { msg ->
                     val isMine = msg.senderId == meId
-                    MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false,
+                    val isRead = if (isMine) detail?.members?.filter { it.id != meId }?.any { (it.lastReadAt ?: 0L) >= msg.id } ?: false else false
+                    val replied = messages.firstOrNull { it.id == msg.replyTo }
+                    MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied,
                         onReply = { replyTo = msg },
                         onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
                         onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
                         onDelete = { scope.launch { try { if (isMine) api.deleteMessage(msg.id); messages = messages.map{ if(it.id==msg.id) it.copy(deleted=true,text=null,fileUrl=null) else it } } catch(_:Exception){} } },
                         onForward = { scope.launch { try { /* p6 forward TODO: pick chat */ } catch(_:Exception){} } },
-                        onPin = { scope.launch { try { api.pinMessage(msg.id) } catch(_:Exception){} } }
+                        onPin = { scope.launch { try { api.pinMessage(msg.id) } catch(_:Exception){} } },
+                        onImageClick = { url -> selectedImageUrl = url },
+                        onReplyClick = { targetId -> scope.launch { val idx = messages.indexOfFirst { it.id == targetId }; if (idx >= 0) listState.animateScrollToItem(idx) } }
                     )
                     Spacer(Modifier.height(7.dp))
                 }
@@ -366,6 +392,34 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             dismissButton = { TextButton(onClick = { showEditSheet = null }) { Text("Отмена") } }
         )
     }
+    // галерея + камера bottom sheet
+    if (showAttachSheet) {
+        ModalBottomSheet(onDismissRequest = { showAttachSheet = false }) {
+            Column(Modifier.padding(16.dp).fillMaxWidth()) {
+                Text("Прикрепить", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(12.dp))
+                ListItem(headlineContent = { Text("Галерея") }, leadingContent = { Icon(Icons.Default.PhotoLibrary, null) }, modifier = Modifier.clickable { showAttachSheet=false; galleryPicker.launch("image/*") })
+                ListItem(headlineContent = { Text("Камера") }, leadingContent = { Icon(Icons.Default.PhotoCamera, null) }, modifier = Modifier.clickable {
+                    showAttachSheet=false
+                    if (ctx.checkSelfPermission(Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        val f = java.io.File(ctx.cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+                        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", f)
+                        cameraUri = u; cameraPicker.launch(u)
+                    } else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                })
+                ListItem(headlineContent = { Text("Файл") }, leadingContent = { Icon(Icons.Default.AttachFile, null) }, modifier = Modifier.clickable { showAttachSheet=false; galleryPicker.launch("*/*") })
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+    // fullscreen фото viewer
+    if (selectedImageUrl != null) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { selectedImageUrl = null }) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(0.85f)).clickable { selectedImageUrl = null }, contentAlignment = Alignment.Center) {
+                AsyncImage(model = ApiFactory.fileUrl(selectedImageUrl), contentDescription = null, modifier = Modifier.fillMaxWidth().padding(16.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -385,15 +439,19 @@ private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}) {
+private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, repliedMsg: MessageDto? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
     var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
         if (msg.replyTo != null) {
-            Surface(color = if (isMine) Color.White.copy(0.2f) else Color(0xFFF0EDF4), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+            val preview = repliedMsg?.let { if (!it.text.isNullOrBlank()) it.text else if (it.fileUrl != null) "📎 ${it.fileUrl!!.substringAfterLast('/')}" else "Сообщение" } ?: "Сообщение #${msg.replyTo}"
+            Surface(color = if (isMine) Color.White.copy(0.2f) else Color(0xFFF0EDF4), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp).clickable { msg.replyTo?.let { onReplyClick(it) } }) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.width(2.dp).height(18.dp).background(Color(0xFF7561A8), RoundedCornerShape(2.dp)))
+                    Box(modifier = Modifier.width(2.dp).height(28.dp).background(Color(0xFF7561A8), RoundedCornerShape(2.dp)))
                     Spacer(Modifier.width(6.dp))
-                    Text("Ответ", fontSize = 10.sp, color = Color(0xFF7561A8))
+                    Column {
+                        Text(repliedMsg?.let { "Ответ ${if (it.senderId==msg.senderId) \"себе\" else \"пользователю\"}" } ?: "Ответ", fontSize = 10.sp, color = Color(0xFF7561A8), fontWeight = FontWeight.SemiBold)
+                        Text(preview.take(80), fontSize = 11.sp, color = Color(0xFF2D2934), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -407,7 +465,7 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                 val isImageType = msg.type == "image" || msg.fileUrl?.lowercase()?.let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp") || it.endsWith(".gif") } == true
                 val hasFile = msg.fileUrl != null
                 if (hasFile && isImageType) {
-                    AsyncImage(model = ApiFactory.fileUrl(msg.fileUrl), contentDescription = null, modifier = Modifier.widthIn(max = 210.dp).heightIn(min = 80.dp, max = 240.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7D6C3)))
+                    AsyncImage(model = ApiFactory.fileUrl(msg.fileUrl), contentDescription = null, modifier = Modifier.widthIn(max = 210.dp).heightIn(min = 80.dp, max = 240.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE7D6C3)).clickable { msg.fileUrl?.let { onImageClick(it) } })
                     if (!msg.text.isNullOrBlank()) Spacer(Modifier.height(6.dp))
                 }
                 if (msg.type == "voice" && msg.fileUrl != null) {
@@ -434,7 +492,11 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.createdAt)), fontSize = 9.sp, color = Color(0xFF99929F))
-                    if (isMine) { Spacer(Modifier.width(4.dp)); Text("✓✓", fontSize = 9.sp, color = Color(0xFF7561A8)) }
+                    if (isMine) {
+                        Spacer(Modifier.width(4.dp))
+                        if (isPending) Text("◷", fontSize = 9.sp, color = Color(0xFF99929F))
+                        else Text(if (isRead) "✓✓" else "✓", fontSize = 9.sp, color = if (isRead) Color(0xFF4FC3F7) else Color(0xFF99929F))
+                    }
                     if (msg.editedAt != null) { Spacer(Modifier.width(4.dp)); Text("(изм.)", fontSize = 9.sp, color = Color(0xFF99929F)) }
                 }
             }
