@@ -23,6 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +57,8 @@ import java.util.*
 @Composable
 fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: CryptoManager, onBack: () -> Unit, onCall: (Int, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenUser: (Int) -> Unit = {}) {
     val ctx = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     var detail by remember { mutableStateOf<com.messenger.app.data.remote.dto.ChatDetailDto?>(null) }
@@ -344,7 +349,9 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             }
         }
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF8F6F9))) {
+        Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF8F6F9)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { focusManager.clearFocus(); keyboardController?.hide() }) {
+            // inner content box that stops propagation for inner clicks
+            Box(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 15.dp)) {
                 item {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -376,6 +383,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 if (typingUser != null) {
                     item { Text("печатает...", fontSize = 10.sp, color = Color(0xFF8D8793), modifier = Modifier.padding(8.dp)) }
                 }
+            }
             }
         }
     }
@@ -449,7 +457,7 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                     Box(modifier = Modifier.width(2.dp).height(28.dp).background(Color(0xFF7561A8), RoundedCornerShape(2.dp)))
                     Spacer(Modifier.width(6.dp))
                     Column {
-                        Text(repliedMsg?.let { "Ответ ${if (it.senderId==msg.senderId) \"себе\" else \"пользователю\"}" } ?: "Ответ", fontSize = 10.sp, color = Color(0xFF7561A8), fontWeight = FontWeight.SemiBold)
+                        Text(repliedMsg?.let { "Ответ ${if (it.senderId==msg.senderId) "себе" else "пользователю"}" } ?: "Ответ", fontSize = 10.sp, color = Color(0xFF7561A8), fontWeight = FontWeight.SemiBold)
                         Text(preview.take(80), fontSize = 11.sp, color = Color(0xFF2D2934), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
