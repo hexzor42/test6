@@ -63,6 +63,9 @@ fun ChatsScreen(
     var stories by remember { mutableStateOf<List<StoryFeedDto>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
+    // локальный пин - must be before filtered
+    var pinnedIds by remember { mutableStateOf(setOf<Int>()) }
+
     suspend fun refresh() {
         try { chats = api.chats() } catch (_: Exception) {} finally { loading = false }
         try { stories = api.storiesFeed() } catch (_: Exception) {}
@@ -74,7 +77,7 @@ fun ChatsScreen(
     }
 
     val filters = listOf("Все", "Личные", "Группы", "Непрочитанные")
-    val filtered = remember(chats, query, filter) {
+    val filtered = remember(chats, query, filter, pinnedIds) {
         var list = chats
         if (query.isNotBlank()) {
             list = list.filter { (it.title ?: "").contains(query, true) || (it.lastText ?: "").contains(query, true) }
@@ -88,8 +91,6 @@ fun ChatsScreen(
         }
         list.sortedWith(compareByDescending<ChatDto> { pinnedIds.contains(it.id) }.thenByDescending { it.lastAt ?: 0 })
     }
-    // локальный пин
-    var pinnedIds by remember { mutableStateOf(setOf<Int>()) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

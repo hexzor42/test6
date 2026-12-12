@@ -95,31 +95,31 @@ fun MessengerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
 
 // Public colors for manual use (совместимость со старым кодом + прототип)
 object CaduceiColors {
-    val Indigo = Brand
-    val Primary = Brand
-    val Brand = Brand
-    val BrandDark = BrandDark
-    val BrandLight = BrandLight
-    val Violet = Brand
-    val Coral = Accent
-    val Mint = Success
-    val Accent = Accent
-    val Success = Success
-    val Danger = Danger
-    val Bg = Bg
-    val Surface = Surface
-    val Line = Line
-    val Muted = Muted
-    val Ink = Ink
-    val Bubble = Bubble
-    val GradStart = Brand
-    val GradEnd = Color(0xFF8875AD)
-    val GradAccent = Accent
+    val Indigo: Color = Color(0xFF7561A8)
+    val Primary: Color = Color(0xFF7561A8)
+    val Brand: Color = Color(0xFF7561A8)
+    val BrandDark: Color = Color(0xFF59477F)
+    val BrandLight: Color = Color(0xFFEEEAF5)
+    val Violet: Color = Color(0xFF7561A8)
+    val Coral: Color = Color(0xFFD59662)
+    val Mint: Color = Color(0xFF6D917D)
+    val Accent: Color = Color(0xFFD59662)
+    val Success: Color = Color(0xFF6D917D)
+    val Danger: Color = Color(0xFFB96467)
+    val Bg: Color = Color(0xFFF7F6F8)
+    val Surface: Color = Color(0xFFFFFFFF)
+    val Line: Color = Color(0xFFECE9EF)
+    val Muted: Color = Color(0xFF898391)
+    val Ink: Color = Color(0xFF2D2934)
+    val Bubble: Color = Color(0xFFF0EDF4)
+    val GradStart: Color = Color(0xFF7561A8)
+    val GradEnd: Color = Color(0xFF8875AD)
+    val GradAccent: Color = Color(0xFFD59662)
     // аватары как в прототипе
-    val AvLilac = listOf(Color(0xFFB2A0CE), Color(0xFF7663A6))
-    val AvCoral = listOf(Color(0xFFE5A68E), Color(0xFFBD786B))
-    val AvOlive = listOf(Color(0xFF9CA988), Color(0xFF718063))
-    val AvBlue = listOf(Color(0xFF91A6B6), Color(0xFF5F778B))
-    val AvGold = listOf(Color(0xFFD8B880), Color(0xFFAF8550))
-    val AvRose = listOf(Color(0xFFD7A5B4), Color(0xFFA76F82))
+    val AvLilac: List<Color> = listOf(Color(0xFFB2A0CE), Color(0xFF7663A6))
+    val AvCoral: List<Color> = listOf(Color(0xFFE5A68E), Color(0xFFBD786B))
+    val AvOlive: List<Color> = listOf(Color(0xFF9CA988), Color(0xFF718063))
+    val AvBlue: List<Color> = listOf(Color(0xFF91A6B6), Color(0xFF5F778B))
+    val AvGold: List<Color> = listOf(Color(0xFFD8B880), Color(0xFFAF8550))
+    val AvRose: List<Color> = listOf(Color(0xFFD7A5B4), Color(0xFFA76F82))
 }

@@ -72,9 +72,10 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
         try {
             val msgs = api.messages(chatId, limit = 50)
             val dec = if (detail?.isEncrypted == true) {
-                var k = crypto.getChatKey(chatId)
-                if (k == null) try { k = ensureChatKey(api, crypto, chatId, detail!!) } catch (_: Exception) {}
-                msgs.map { m -> if (m.isEncrypted && m.text != null && k != null) try { m.copy(text = crypto.aesDecrypt(m.text, k)) } catch (_: Exception) { m } else m }
+                val k1 = crypto.getChatKey(chatId)
+                val k2 = k1 ?: try { ensureChatKey(api, crypto, chatId, detail!!) } catch (_: Exception) { null }
+                val key = k2
+                if (key != null) msgs.map { m -> if (m.isEncrypted && m.text != null) try { m.copy(text = crypto.aesDecrypt(m.text!!, key)) } catch (_: Exception) { m } else m } else msgs
             } else msgs
             messages = dec
         } catch (_: Exception) {}
@@ -84,7 +85,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
         launch { socket.newMessage.collect { m ->
             var msg = m; if (detail?.isEncrypted == true && msg.isEncrypted) {
                 val txt = msg.text; if (txt != null) {
-                    var k = crypto.getChatKey(chatId); if (k == null) k = try { ensureChatKey(api, crypto, chatId, detail!!) } catch (_: Exception) { null }
+                    val k1 = crypto.getChatKey(chatId); val k2 = k1 ?: try { ensureChatKey(api, crypto, chatId, detail!!) } catch (_: Exception) { null }
+                    val k = k2
                     if (k != null) try { msg = msg.copy(text = crypto.aesDecrypt(txt, k)) } catch (_: Exception) {}
                 }
             }
@@ -117,6 +119,9 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 if (toSend != null) { input = ""; replyTo = null }
             } catch (_: Exception) {}
         }
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { try { recorder.start(); isRecording = true } catch (_: Exception) {} }
     }
 
     Scaffold(
@@ -195,7 +200,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                             isRecording = false
                             val (file, dur) = recorder.stop(true)
                         }) { Text("Отмена", color = Color(0xFF6B1A1A), fontSize = 12.sp) }
-                        FilledButton(onClick = {
+                        Button(onClick = {
                             isRecording = false
                             val (file, dur) = recorder.stop(false)
                             if (file != null) {
@@ -208,16 +213,13 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                                     } catch (_: Exception) {}
                                 }
                             }
-                        }, colors = ButtonDefaults.filledButtonColors(containerColor = Color(0xFFB96467))) { Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text("Отправить", color = Color.White, fontSize = 12.sp) }
+                        }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB96467))) { Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text("Отправить", color = Color.White, fontSize = 12.sp) }
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { filePicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(Color(0xFFF3F1F5)).padding(horizontal = 11.dp, vertical = 8.dp)) {
                         OutlinedTextField(value = input, onValueChange = { input = it; if (it.isNotEmpty()) scope.launch { socket.sendTyping(chatId, true) } else scope.launch { socket.sendTyping(chatId, false) } }, placeholder = { Text("Сообщение…", fontSize = 12.sp, color = Color(0xFF8E8995)) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent), singleLine = false)
-                    }
-                    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                        if (granted) { try { recorder.start(); isRecording = true } catch (_: Exception) {} }
                     }
                     IconButton(onClick = {
                         if (input.isBlank()) {
@@ -233,11 +235,12 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     FilledIconButton(onClick = {
                         if (input.isBlank()) return@FilledIconButton
                         scope.launch {
-                            var toSend: String? = input.trim()
+                            val rawSend = input.trim()
                             var enc = false
-                            if (detail?.isEncrypted == true && toSend != null) {
+                            var toSend: String? = rawSend
+                            if (detail?.isEncrypted == true) {
                                 val k = crypto.getChatKey(chatId) ?: ensureChatKey(api, crypto, chatId, detail!!)
-                                if (k != null) try { toSend = crypto.aesEncrypt(toSend, k); enc = true } catch (_: Exception) {}
+                                if (k != null) try { toSend = crypto.aesEncrypt(rawSend, k); enc = true } catch (_: Exception) {}
                             }
                             socket.sendMessage(chatId, text = toSend, type = "text", replyTo = replyTo?.id, isEncrypted = enc)
                             input = ""; replyTo = null; scope.launch { socket.sendTyping(chatId, false) }

@@ -62,7 +62,7 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f)) {
                         Text(me?.displayName ?: "Марина Волкова", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text(me?.email ?: "marina.volkova@почта.рф", color = Color.White.copy(0.8f), fontSize = 10.sp)
+                        Text("@" + (me?.username ?: "marina_volkova"), color = Color.White.copy(0.8f), fontSize = 10.sp)
                     }
                     Text("›", color = Color.White.copy(0.8f), fontSize = 22.sp)
                 }

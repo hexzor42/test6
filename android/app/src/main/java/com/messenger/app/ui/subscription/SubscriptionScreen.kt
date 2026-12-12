@@ -95,7 +95,7 @@ fun SubscriptionScreen(api: ApiService, onBack: ()->Unit){
                     onClick={ selectedPlanId=id },
                     colors=CardDefaults.cardColors(containerColor=if(selected) Color(0xFFE9E6FF) else Color.White),
                     shape=RoundedCornerShape(16.dp),
-                    border=if(selected) BorderStroke(2.dp, CaduceiColors.Violet) else BorderStroke(1.dp, Color(0xFFE8E5FF))
+                    border=if(selected) BorderStroke(2.dp, CaduceiColors.Violet as Color) else BorderStroke(1.dp, Color(0xFFE8E5FF))
                 ){
                     Column(Modifier.padding(16.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
