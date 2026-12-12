@@ -5,6 +5,10 @@ data class UserDto(
     val username: String,
     val displayName: String,
     val avatarUrl: String?,
+    val lastName: String? = null,
+    val middleName: String? = null,
+    val bio: String? = null,
+    val url: String? = null,
     val lastSeen: Long?,
     val publicKey: String? = null,
     val isVerified: Boolean = false,
@@ -45,7 +49,8 @@ data class ChatDetailDto(
 )
 data class MemberDto(
     val id: Int, val username: String, val displayName: String,
-    val avatarUrl: String?, val lastSeen: Long?, val publicKey: String?, val isVerified: Boolean = false, val verifiedBadge: String? = "blue", val isAdmin: Boolean = false, val online: Boolean, val role: String
+    val avatarUrl: String?, val lastName: String? = null, val middleName: String? = null, val bio: String? = null, val url: String? = null,
+    val lastSeen: Long?, val publicKey: String?, val isVerified: Boolean = false, val verifiedBadge: String? = "blue", val isAdmin: Boolean = false, val online: Boolean, val role: String
 )
 
 data class StoryDto(val id:Int, val userId:Int, val fileUrl:String, val type:String, val caption:String?, val views:Int, val createdAt:Long, val expiresAt:Long)

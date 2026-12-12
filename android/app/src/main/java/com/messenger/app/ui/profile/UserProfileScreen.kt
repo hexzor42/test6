@@ -33,6 +33,7 @@ import coil.compose.AsyncImage
 import com.messenger.app.data.remote.ApiFactory
 import com.messenger.app.data.remote.ApiService
 import com.messenger.app.data.remote.dto.UserDto
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +41,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
     var user by remember { mutableStateOf<UserDto?>(null) }
     var loading by remember { mutableStateOf(true) }
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(userId) {
         loading = true
@@ -90,8 +92,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = {
-                    // create direct chat
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    scope.launch {
                         try {
                             val r = api.createDirect(mapOf("userId" to u.id))
                             onOpenChat(r["id"]!!)
@@ -109,7 +110,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
                 val url = u.url!!
                 val annotated = buildAnnotatedString {
                     pushStringAnnotation(tag = "URL", annotation = url)
-                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, fontSize = 13.sp)) { append(url) }
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, fontSize = 13.sp)) { append(text = url) }
                     pop()
                 }
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
