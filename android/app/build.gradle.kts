@@ -29,6 +29,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.10" }
 }
+
 dependencies {
     val composeBom = "2024.04.00"
     implementation(platform("androidx.compose:compose-bom:$composeBom"))
@@ -65,3 +66,18 @@ dependencies {
     // WorkManager for offline queue (п.3/14 ТЗ)
     implementation("androidx.work:work-runtime-ktx:2.9.0")
 }
+
+// Удаляем старые wav если остались в ветке test6 — иначе дубль raw/msg_* (APK-21/23)
+tasks.whenTaskAdded {
+    if (name == "mergeDebugResources" || name == "mergeReleaseResources") {
+        doFirst {
+            val rawDir = file("src/main/res/raw")
+            val wavs = rawDir.listFiles { f -> f.extension == "wav" } ?: emptyArray()
+            if (wavs.isNotEmpty()) {
+                println("[Caducei] removing duplicate wav: ${wavs.map{it.name}}")
+                wavs.forEach { it.delete() }
+            }
+        }
+    }
+}
+
