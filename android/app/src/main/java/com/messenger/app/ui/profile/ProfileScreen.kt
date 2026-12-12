@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,12 +40,27 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<UserDto?>(null) }
     var displayName by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var middleName by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
 
     suspend fun load() {
-        try { val u = api.me(); me = u; displayName = u.displayName; avatarUrl = u.avatarUrl } catch (_: Exception) {}
+        loading = true
+        try {
+            val u = api.me()
+            me = u
+            displayName = u.displayName
+            lastName = u.lastName ?: ""
+            middleName = u.middleName ?: ""
+            bio = u.bio ?: ""
+            url = u.url ?: ""
+            avatarUrl = u.avatarUrl
+        } catch (_: Exception) {} finally { loading = false }
     }
     LaunchedEffect(Unit) { load() }
 
@@ -58,10 +72,10 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                 val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
                 val part = MultipartBody.Part.createFormData("file", "avatar_${System.currentTimeMillis()}.jpg", bytes.toRequestBody(mime.toMediaTypeOrNull()))
                 val res = api.upload(part)
-                val url = res["url"]!!
+                val newUrl = res["url"]!!
                 saving = true
-                api.updateMe(mapOf("displayName" to displayName, "avatarUrl" to url))
-                avatarUrl = url; me = api.me(); msg = "Аватар обновлён ✓"
+                api.updateMe(mapOf("avatarUrl" to newUrl))
+                avatarUrl = newUrl; me = api.me(); msg = "Аватар обновлён ✓"
             } catch (e: Exception) { msg = "Ошибка загрузки: ${e.message}" } finally { saving = false }
         }
     }
@@ -76,6 +90,10 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { pad ->
+        if (loading && me == null) {
+            Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).background(MaterialTheme.colorScheme.background).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -86,7 +104,8 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                     AsyncImage(model = ApiFactory.fileUrl(avatarUrl), contentDescription = null, modifier = Modifier.size(132.dp).clip(CircleShape).background(Color(0xFFF0EEF2)))
                 } else {
                     Box(modifier = Modifier.size(132.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7561A8), Color(0xFFB2A0CE)))), contentAlignment = Alignment.Center) {
-                        Text((me?.displayName?.take(1) ?: "C").uppercase(), color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Black)
+                        val letter = (me?.displayName ?: displayName).take(1).ifBlank { "C" }.uppercase()
+                        Text(letter, color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Black)
                     }
                 }
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp, modifier = Modifier.size(36.dp).align(Alignment.BottomEnd)) {
@@ -94,25 +113,31 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(me?.displayName ?: displayName, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(me?.displayName ?: displayName.ifBlank { "Загрузка..." }, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("@${me?.username ?: ""}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             if (me?.isVerified == true) {
                 Spacer(Modifier.height(6.dp))
                 Surface(color = MaterialTheme.colorScheme.primary, shape = RoundedCornerShape(8.dp)) { Text("✓ Верифицирован", color = Color.White, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp) }
             }
             Spacer(Modifier.height(28.dp))
-            OutlinedTextField(
-                value = displayName, onValueChange = { displayName = it },
-                label = { Text("Имя") },
-                leadingIcon = { Icon(Icons.Default.Edit, null, tint = MaterialTheme.colorScheme.primary) },
-                modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp)
-            )
+            OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("Фамилия") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = middleName, onValueChange = { middleName = it }, label = { Text("Отчество") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("О себе") }, modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4, shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Сайт / ссылка") }, placeholder = { Text("https://example.com") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
                     scope.launch {
                         saving = true; msg = null
-                        try { api.updateMe(mapOf("displayName" to displayName, "avatarUrl" to avatarUrl)); me = api.me(); msg = "Сохранено ✓" } catch (e: Exception) { msg = "Ошибка: ${e.message}" } finally { saving = false }
+                        try {
+                            api.updateMe(mapOf("displayName" to displayName, "lastName" to lastName, "middleName" to middleName, "bio" to bio, "url" to url, "avatarUrl" to avatarUrl))
+                            me = api.me(); msg = "Сохранено ✓"
+                        } catch (e: Exception) { msg = "Ошибка: ${e.message}" } finally { saving = false }
                     }
                 },
                 enabled = !saving && displayName.isNotBlank(),
@@ -125,7 +150,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             }
             if (msg != null) { Spacer(Modifier.height(12.dp)); Text(msg!!, color = if (msg!!.contains("✓")) Color(0xFF6D917D) else Color(0xFFB96467), fontSize = 13.sp) }
             Spacer(Modifier.height(12.dp))
-            Text("Нажми на аватар, чтобы выбрать фото из галереи. Поддерживаются JPG, PNG до 25МБ.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            Text("Нажми на аватар, чтобы выбрать фото. Фамилия/отчество/о себе и ссылка видны всем пользователям.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 }

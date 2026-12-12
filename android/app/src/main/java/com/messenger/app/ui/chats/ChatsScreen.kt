@@ -158,26 +158,27 @@ fun ChatsScreen(
                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp)
                 ) { Text("+ Новый чат", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
             }
-            // search
+            // search — минимизирован: компактная таблетка 36dp
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF0EEF2)).padding(horizontal = 13.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Search, null, tint = Color(0xFF8E8995), modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(9.dp))
+                Icon(Icons.Default.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text("Поиск по чатам и сообщениям", color = Color(0xFF8E8995), fontSize = 13.sp)
+                    if (query.isEmpty()) Text("Поиск", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.6f), fontSize = 12.sp)
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
                         placeholder = {},
-                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface),
+                        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp)
                     )
                 }
-                if (query.isNotEmpty()) Icon(Icons.Default.Close, null, tint = Color(0xFF8E8995), modifier = Modifier.size(16.dp).clickable { query = "" })
+                if (query.isNotEmpty()) Icon(Icons.Default.Close, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp).clickable { query = "" })
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
             // chips
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 filters.forEach { f ->

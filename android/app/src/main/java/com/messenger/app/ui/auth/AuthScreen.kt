@@ -33,6 +33,8 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var sentMask by remember { mutableStateOf("") }
+    var resendSec by remember { mutableStateOf(0) }
+    LaunchedEffect(step) { if (step == 1) { resendSec = 60; while (resendSec > 0) { kotlinx.coroutines.delay(1000); resendSec-- } } }
 
     fun maskEmail(e: String): String {
         val at = e.indexOf('@')
@@ -70,7 +72,7 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Text("Адрес электронной почты", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF706A77))
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = email, onValueChange = { email = it; error = null }, placeholder = { Text("name@example.com", fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = email, onValueChange = { email = it; error = null }, placeholder = { Text("name@example.com", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.6f)) }, singleLine = true, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary, focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline))
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
@@ -82,8 +84,9 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
                                     sentMask = maskEmail(email.trim().lowercase())
                                     // DEBUG: если SMTP заблокирован, сервер вернет code в ответе — подставим сразу
                                     val debugCode = r["code"] as? String
-                                    if (!debugCode.isNullOrBlank()) { code = debugCode; error = "DEBUG: код $debugCode (SMTP на VPS пока заблокирован — откройте 465/587 у хостера). В боевом режиме придёт на почту." }
+                                    if (!debugCode.isNullOrBlank()) { code = debugCode; error = "DEBUG code: $debugCode" }
                                     step = 1
+                                    resendSec = 60
                                 } catch (e: Exception) { error = prettyAuthError(e) } finally { loading = false }
                             }
                         },
@@ -101,7 +104,7 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Text("Код (6 цифр)", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF706A77))
                     Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(value = code, onValueChange = { if (it.length <= 6) code = it.filter { c -> c.isDigit() }; error = null }, placeholder = { Text("••••••", fontSize = 14.sp) }, singleLine = true, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = code, onValueChange = { if (it.length <= 6) code = it.filter { c -> c.isDigit() }; error = null }, placeholder = { Text("••••••", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.6f)) }, singleLine = true, shape = RoundedCornerShape(13.dp), modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary, focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline))
                     Spacer(Modifier.height(12.dp))
                     Button(
                         onClick = {
@@ -121,6 +124,21 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
                         modifier = Modifier.fillMaxWidth().height(45.dp)
                     ) { Text(if (loading) "Проверка..." else "Подтвердить код", fontWeight = FontWeight.Bold) }
                     Spacer(Modifier.height(8.dp))
+                    if (resendSec > 0) {
+                        Text("Повторно запросить через 0:${String.format("%02d", resendSec)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    } else {
+                        TextButton(onClick = {
+                            loading = true; error = null
+                            scope.launch {
+                                try {
+                                    val r = api.sendCode(mapOf("email" to email.trim().lowercase()))
+                                    val debugCode = r["code"] as? String
+                                    if (!debugCode.isNullOrBlank()) { code = debugCode }
+                                    resendSec = 60; error = "Код отправлен повторно"
+                                } catch (e: Exception) { error = prettyAuthError(e) } finally { loading = false }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Отправить код повторно", color = CaduceiColors.Brand, fontSize = 12.sp) }
+                    }
                     TextButton(onClick = { step = 0; code = ""; error = null }) { Text("Изменить email", color = CaduceiColors.Brand, fontSize = 12.sp) }
                 }
 

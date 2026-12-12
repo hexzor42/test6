@@ -15,9 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.messenger.app.data.local.ThemeManager
 import com.messenger.app.data.remote.ApiService
 import com.messenger.app.data.remote.dto.UserDto
 import com.messenger.app.ui.common.CaduceiBottomNav
@@ -27,9 +29,15 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = {}, onLogout: () -> Unit = {}, onAuth: () -> Unit = {}) {
+    val ctx = LocalContext.current
+    val themeManager = remember { ThemeManager(ctx) }
+    val isDark by themeManager.darkFlow.collectAsState(initial = false)
+    val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<UserDto?>(null) }
-    var dark by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { try { me = api.me() } catch (_: Exception) {} }
+    var loadingMe by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        try { me = api.me() } catch (_: Exception) {} finally { loadingMe = false }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -37,7 +45,7 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
             Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
                 Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Row(verticalAlignment = Alignment.CenterVertically) { BrandMark(30.dp); Spacer(Modifier.width(9.dp)); Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
-                    IconButton(onClick = { dark = !dark }) { Icon(Icons.Default.DarkMode, null, tint = if (dark) MaterialTheme.colorScheme.primary else Color(0xFF655E6D)) }
+                    IconButton(onClick = { scope.launch { themeManager.setDark(!isDark) } }) { Icon(Icons.Default.DarkMode, null, tint = if (isDark) MaterialTheme.colorScheme.primary else Color(0xFF655E6D)) }
                 }
             }
         },
@@ -53,28 +61,35 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
                 Column { Text("Настройки", fontSize = 24.sp, fontWeight = FontWeight.Bold); Text("Настройте Caducei под себя", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
             }
             Spacer(Modifier.height(12.dp))
-            // profile card
-            Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF706092), modifier = Modifier.fillMaxWidth().clickable { onProfile() }) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(58.dp).clip(CircleShape).background(Color.White.copy(0.2f)), contentAlignment = Alignment.Center) {
-                        Text((me?.displayName?.take(2) ?: "МВ").uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            // profile card — не показываем шаблонное имя пока грузится
+            if (loadingMe) {
+                Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth().height(90.dp)) {
+                    Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(24.dp)) }
+                }
+            } else {
+                Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF706092), modifier = Modifier.fillMaxWidth().clickable { onProfile() }) {
+                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(58.dp).clip(CircleShape).background(Color.White.copy(0.2f)), contentAlignment = Alignment.Center) {
+                            val initials = (me?.displayName?.take(2) ?: "?").uppercase()
+                            Text(initials, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        }
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(me?.displayName ?: "", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(if (me?.username != null) "@${me!!.username}" else "", color = Color.White.copy(0.8f), fontSize = 10.sp)
+                        }
+                        Text("›", color = Color.White.copy(0.8f), fontSize = 22.sp)
                     }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(me?.displayName ?: "Марина Волкова", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("@" + (me?.username ?: "marina_volkova"), color = Color.White.copy(0.8f), fontSize = 10.sp)
-                    }
-                    Text("›", color = Color.White.copy(0.8f), fontSize = 22.sp)
                 }
             }
             Spacer(Modifier.height(14.dp))
             Section("Аккаунт") {
                 SettingRow(icon = Icons.Default.Email, title = "Электронная почта", subtitle = "Изменить адрес и способы входа", onClick = onAuth)
-                SettingRow(icon = Icons.Default.PhoneAndroid, title = "Устройства", subtitle = "2 активных устройства", onClick = {})
+                SettingRow(icon = Icons.Default.PhoneAndroid, title = "Устройства", subtitle = "Сессии и связанные устройства", onClick = {})
                 SettingRow(icon = Icons.Default.Lock, title = "Приватность и безопасность", subtitle = "Шифрование, блокировка, сессии", onClick = {})
             }
             Section("Внешний вид") {
-                SettingToggleRow(title = "Тёмная тема", subtitle = "Комфортно вечером и ночью", checked = dark, onToggle = { dark = it })
+                SettingToggleRow(title = "Тёмная тема", subtitle = if (isDark) "Включена" else "Комфортно вечером и ночью", checked = isDark, onToggle = { scope.launch { themeManager.setDark(it) } })
                 SettingRow(icon = Icons.Default.Palette, title = "Оформление чатов", subtitle = "Цвет, фон и размер текста", onClick = {})
             }
             Section("Помощь") {

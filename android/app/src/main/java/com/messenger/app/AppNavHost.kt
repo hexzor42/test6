@@ -26,6 +26,7 @@ import com.messenger.app.ui.settings.SettingsScreen
 import com.messenger.app.ui.splash.SplashScreen
 import com.messenger.app.ui.subscription.SubscriptionScreen
 import com.messenger.app.ui.profile.ProfileScreen
+import com.messenger.app.ui.profile.UserProfileScreen
 import com.messenger.app.ui.verification.VerificationScreen
 import kotlinx.coroutines.launch
 
@@ -94,6 +95,7 @@ fun AppNavHost() {
             val id=bs.arguments!!.getInt("chatId")
             ChatScreen(chatId=id, api=api, socket=socket, crypto=crypto,
                 onBack={ nav.popBackStack() },
+                onOpenUser={ uid -> nav.navigate("user/$uid") },
                 onCall={ chatId, peerId, isVideo ->
                     scope.launch{
                         try{
@@ -116,6 +118,10 @@ fun AppNavHost() {
         composable("reports"){ ReportsScreen(api=api, onBack={ nav.popBackStack() }) }
         composable("verification"){ VerificationScreen(api=api, onBack={ nav.popBackStack() }) }
         composable("profile"){ ProfileScreen(api=api, onBack={ nav.popBackStack() }) }
+        composable("user/{userId}", arguments=listOf(navArgument("userId"){type=NavType.IntType})){ bs->
+            val uid=bs.arguments!!.getInt("userId")
+            UserProfileScreen(api=api, userId=uid, onBack={ nav.popBackStack() }, onOpenChat={ cid-> nav.navigate("chat/$cid") }, onCall={ peerId -> scope.launch{ try{ val call=api.createCall(mapOf("calleeId" to peerId, "type" to "voice")); nav.navigate("call/${call.id}/1/false/$peerId")}catch(_:Exception){} } })
+        }
         composable("sfu/{roomId}", arguments=listOf(navArgument("roomId"){type=NavType.IntType})){ bs->
             val rid=bs.arguments!!.getInt("roomId")
             SfuCallScreen(roomId=rid, chatId=rid, api=api, socket=socket, onLeave={ nav.popBackStack() })
