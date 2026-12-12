@@ -78,8 +78,11 @@ fun AuthScreen(api: ApiService, onLoggedIn: (String, Int) -> Unit) {
                             loading = true; error = null
                             scope.launch {
                                 try {
-                                    api.sendCode(mapOf("email" to email.trim().lowercase()))
+                                    val r = api.sendCode(mapOf("email" to email.trim().lowercase()))
                                     sentMask = maskEmail(email.trim().lowercase())
+                                    // DEBUG: если SMTP заблокирован, сервер вернет code в ответе — подставим сразу
+                                    val debugCode = r["code"] as? String
+                                    if (!debugCode.isNullOrBlank()) { code = debugCode; error = "DEBUG: код $debugCode (SMTP на VPS пока заблокирован — откройте 465/587 у хостера). В боевом режиме придёт на почту." }
                                     step = 1
                                 } catch (e: Exception) { error = prettyAuthError(e) } finally { loading = false }
                             }

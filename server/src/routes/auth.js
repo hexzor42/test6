@@ -47,30 +47,32 @@ router.post('/login', (req, res) => {
   res.json({ token: sign(u.id), user: publicUser(u) });
 });
 
-// POST /api/auth/send-code { email } — отправить OTP на почту
+// POST /api/auth/send-code { email } — отправить OTP на почту (не блокируем ответ)
 router.post('/send-code', async (req, res) => {
   const { email } = req.body || {};
   const normalized = (email || '').toLowerCase().trim();
   if (!isValidEmail(normalized)) return res.status(400).json({ error: 'Некорректный email' });
 
-  // анти-спам: не чаще 30 сек (просто чистим старые)
   const code = Math.floor(100000 + Math.random() * 900000).toString();
   const created = now();
   const expires = created + 10 * 60 * 1000;
 
   try { clearOtpForEmail.run(normalized); } catch {}
   insertOtp.run(normalized, code, created, expires);
+  console.log(`[auth] OTP ${code} -> ${normalized}`);
 
-  try {
-    await sendOtpEmail(normalized, code);
-    console.log(`[auth] OTP ${code} -> ${normalized}`);
-    res.json({ ok: true, demo: false });
-  } catch (e) {
+  // отвечаем сразу, письмо — фоном с таймаутом
+  // ВАЖНО: пока SMTP заблокирован на VPS (Timeweb по умолчанию блокирует 25/465/587), отдаем код в ответ для теста
+  // Убрать code из ответа когда SMTP разблокируют
+  const isDebug = process.env.SMTP_DEBUG === '1' || true; // временно true
+  res.json({ ok: true, code: isDebug ? code : undefined });
+
+  // фоновая отправка (не блокирует ответ)
+  sendOtpEmail(normalized, code).then(() => {
+    console.log(`[auth] mail sent to ${normalized}`);
+  }).catch(e => {
     console.error('[auth] send mail failed', e.message);
-    // даже если почта упала — в демо возвращаем код для теста (убрать в проде)
-    // не отдаем код в ответ для безопасности, но логируем
-    res.json({ ok: true, error: 'Почта временно недоступна, код в логах сервера' });
-  }
+  });
 });
 
 // POST /api/auth/verify-code { email, code, username?, displayName? }
