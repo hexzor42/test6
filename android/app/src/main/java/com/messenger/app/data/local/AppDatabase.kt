@@ -21,7 +21,9 @@ interface MessageDao {
     @Query("DELETE FROM cached_messages WHERE chatId = :chatId") suspend fun clearChat(chatId: Int)
 }
 
-@Database(entities = [CachedMessage::class], version = 1, exportSchema = false)
+@Database(entities = [CachedMessage::class, PendingMessage::class, DraftEntity::class], version = 2, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun pendingDao(): PendingMessageDao
+    abstract fun draftDao(): DraftDao
 }

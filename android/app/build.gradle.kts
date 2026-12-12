@@ -62,4 +62,6 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.3.10")
     // Accompanist permissions for camera/mic
     implementation("com.google.accompanist:accompanist-permissions:0.32.0")
+    // WorkManager for offline queue (п.3/14 ТЗ)
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
 }

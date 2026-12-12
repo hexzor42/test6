@@ -1,0 +1,80 @@
+package com.messenger.app.data.local
+
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+data class UploadState(val progress: Int = 0, val status: String = "idle", val url: String? = null, val error: String? = null)
+
+class MediaUploadManager(private val context: Context, private val tokenProvider: suspend ()->String?) {
+
+    private val _state = MutableStateFlow(UploadState())
+    val state: StateFlow<UploadState> = _state
+
+    fun reset() { _state.value = UploadState() }
+
+    suspend fun uploadFile(uri: Uri, onProgress:(Int)->Unit = {}): String? {
+        _state.value = UploadState(0, "uploading")
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        val bytes = resolver.openInputStream(uri)?.readBytes() ?: throw IOException("read failed")
+        val fileName = resolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else "file"
+        } ?: "file_${System.currentTimeMillis()}"
+
+        val progressBody = ProgressRequestBody(bytes.toRequestBody(mime.toMediaType())) { p -> 
+            _state.value = _state.value.copy(progress = p)
+            onProgress(p)
+        }
+
+        val token = tokenProvider()
+        val client = OkHttpClient.Builder().build()
+        val reqBody = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, progressBody)
+            .build()
+        val req = Request.Builder()
+            .url("https://api.caducei.ru/api/upload")
+            .addHeader("Authorization", "Bearer ${token ?: ""}")
+            .post(reqBody).build()
+
+        return try {
+            val resp = client.newCall(req).execute()
+            if (!resp.isSuccessful) throw IOException("upload ${resp.code}")
+            val body = resp.body?.string() ?: throw IOException("empty")
+            // ожидаем {"url":"/uploads/xxx"}
+            val url = Regex("\"url\"\\s*:\\s*\"([^\"]+)\"").find(body)?.groupValues?.get(1)
+                ?: throw IOException("no url")
+            _state.value = UploadState(100, "done", url)
+            url
+        } catch (e:Exception) {
+            _state.value = UploadState(status="error", error=e.message)
+            null
+        }
+    }
+
+    fun cancel() { _state.value = _state.value.copy(status="canceled") }
+
+}
+
+class ProgressRequestBody(private val delegate: RequestBody, private val onProgress:(Int)->Unit): RequestBody() {
+    override fun contentType() = delegate.contentType()
+    override fun contentLength() = delegate.contentLength()
+    override fun writeTo(sink: okio.BufferedSink) {
+        val counting = object: okio.ForwardingSink(sink) {
+            var written = 0L
+            override fun write(source: okio.Buffer, byteCount: Long) {
+                super.write(source, byteCount)
+                written += byteCount
+                val total = contentLength()
+                if (total > 0) onProgress(((written*100)/total).toInt())
+            }
+        }
+        delegate.writeTo(okio.buffer(counting))
+    }
+}

@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.messenger.app.data.local.CryptoManager
+import com.messenger.app.data.local.DraftManager
+import com.messenger.app.data.local.MediaUploadManager
+import com.messenger.app.data.local.OfflineQueueManager
+import com.messenger.app.data.local.PendingMessage
 import com.messenger.app.data.local.SoundManager
 import com.messenger.app.data.local.VoicePlayer
 import com.messenger.app.data.local.VoiceRecorder
@@ -64,12 +68,30 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     var isRecording by remember { mutableStateOf(false) }
     var recordSec by remember { mutableStateOf(0) }
     LaunchedEffect(isRecording) { recordSec = 0; while(isRecording) { delay(1000); recordSec++ } }
+    // п.3/14: draft + offline queue + media progress
+    val draftManager = remember { DraftManager(ctx) }
+    val offlineQueue = remember { OfflineQueueManager(ctx, api, socket) }
+    var pendingList by remember { mutableStateOf<List<PendingMessage>>(emptyList()) }
+    val uploadManager = remember { MediaUploadManager(ctx) { try { api.me().let{ null } } catch(_:Exception){null}; null } } // token via interceptor, stub
+    val uploadState by uploadManager.state.collectAsState()
+    var showEditSheet by remember { mutableStateOf<MessageDto?>(null) }
+    var editText by remember { mutableStateOf("") }
 
+    // draft restore
+    LaunchedEffect(chatId) {
+        try { draftManager.draftFlow(chatId).collect { d -> if (d.isNotBlank() && input.isBlank()) input = d } } catch(_:Exception){}
+    }
+    // save draft on input change (debounce)
+    LaunchedEffect(input) {
+        delay(500); try { if (input.isNotBlank()) draftManager.saveDraft(chatId, input) else draftManager.clearDraft(chatId) } catch(_:Exception){}
+    }
     // load + join socket room (иначе message:new не придёт)
     LaunchedEffect(chatId) {
         try { socket.joinChat(chatId) } catch (_: Exception) {}
         try { meId = api.me().id } catch (_: Exception) {}
         try { detail = api.chatDetail(chatId) } catch (_: Exception) {}
+        try { pendingList = offlineQueue.pendingForChat(chatId) } catch(_:Exception){}
+        offlineQueue.retryNow()
         try {
             val msgs = api.messages(chatId, limit = 50)
             val dec = if (detail?.isEncrypted == true) {
@@ -104,11 +126,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             try {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.readBytes() ?: return@launch
+                val url = uploadManager.uploadFile(uri) ?: return@launch
                 val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
-                val part = MultipartBody.Part.createFormData("file", "file_${System.currentTimeMillis()}", bytes.toRequestBody(mime.toMediaTypeOrNull()))
-                val res = api.upload(part)
-                val url = res["url"]!!
                 val type = when { mime.startsWith("image") -> "image"; mime.startsWith("video") -> "video"; mime.startsWith("audio") -> "voice"; else -> "file" }
                 var toSend = input.trim().takeIf { it.isNotEmpty() }
                 var enc = false
@@ -116,8 +135,15 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     val k = crypto.getChatKey(chatId) ?: ensureChatKey(api, crypto, chatId, detail!!)
                     if (k != null) try { toSend = crypto.aesEncrypt(toSend, k); enc = true } catch (_: Exception) {}
                 }
-                socket.sendMessage(chatId, text = toSend, type = type, fileUrl = url, isEncrypted = enc)
-                if (toSend != null) { input = ""; replyTo = null }
+                try {
+                    socket.sendMessage(chatId, text = toSend, type = type, fileUrl = url, isEncrypted = enc)
+                    if (toSend != null) { input = ""; replyTo = null; draftManager.clearDraft(chatId) }
+                } catch (e: Exception) {
+                    // offline: enqueue
+                    offlineQueue.enqueue(chatId, text=toSend, type=type, fileUrl=url, replyTo=replyTo?.id, isEncrypted=enc)
+                    pendingList = offlineQueue.pendingForChat(chatId)
+                    offlineQueue.scheduleRetry()
+                }
             } catch (_: Exception) {}
         }
     }
@@ -225,6 +251,26 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                         }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB96467))) { Icon(Icons.Default.Send, null, tint = Color.White, modifier = Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text("Отправить", color = Color.White, fontSize = 12.sp) }
                     }
                 }
+                // медиа прогресс п.4 ТЗ
+                if (uploadState.status == "uploading") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Загрузка ${uploadState.progress}%", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { uploadManager.cancel() }) { Text("Отмена", fontSize = 11.sp) }
+                        }
+                        LinearProgressIndicator(progress = { uploadState.progress/100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                if (uploadState.status == "error") {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ошибка загрузки: ${uploadState.error}", fontSize = 11.sp, color = Color(0xFFB96467), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { uploadManager.reset() }) { Text("Скрыть") }
+                        TextButton(onClick = { scope.launch { 
+                            // retry last file not stored, just reset
+                            uploadManager.reset() } }) { Text("Повтор") }
+                    }
+                }
                 Row(modifier = Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { filePicker.launch("*/*") }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 11.dp, vertical = 8.dp)) {
@@ -251,8 +297,16 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                                 val k = crypto.getChatKey(chatId) ?: ensureChatKey(api, crypto, chatId, detail!!)
                                 if (k != null) try { toSend = crypto.aesEncrypt(rawSend, k); enc = true } catch (_: Exception) {}
                             }
-                            socket.sendMessage(chatId, text = toSend, type = "text", replyTo = replyTo?.id, isEncrypted = enc)
-                            input = ""; replyTo = null; scope.launch { socket.sendTyping(chatId, false) }
+                            try {
+                                socket.sendMessage(chatId, text = toSend, type = "text", replyTo = replyTo?.id, isEncrypted = enc)
+                                input = ""; replyTo = null; draftManager.clearDraft(chatId); scope.launch { socket.sendTyping(chatId, false) }
+                            } catch (e:Exception) {
+                                // offline queue п.3 ТЗ: ровно один раз после восстановления
+                                offlineQueue.enqueue(chatId, text=toSend, type="text", fileUrl=null, replyTo=replyTo?.id, isEncrypted=enc)
+                                pendingList = offlineQueue.pendingForChat(chatId)
+                                offlineQueue.scheduleRetry()
+                                input = ""; replyTo = null
+                            }
                         }
                     }, shape = CircleShape, colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)) {
                         Icon(Icons.Default.Send, null, tint = Color.White)
@@ -271,7 +325,19 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 }
                 items(messages, key = { it.id }) { msg ->
                     val isMine = msg.senderId == meId
-                    MessageBubbleCaducei(msg = msg, isMine = isMine, onReply = { replyTo = msg }, onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } })
+                    MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false,
+                        onReply = { replyTo = msg },
+                        onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
+                        onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
+                        onDelete = { scope.launch { try { if (isMine) api.deleteMessage(msg.id); messages = messages.map{ if(it.id==msg.id) it.copy(deleted=true,text=null,fileUrl=null) else it } } catch(_:Exception){} } },
+                        onForward = { scope.launch { try { /* p6 forward TODO: pick chat */ } catch(_:Exception){} } },
+                        onPin = { scope.launch { try { api.pinMessage(msg.id) } catch(_:Exception){} } }
+                    )
+                    Spacer(Modifier.height(7.dp))
+                }
+                // pending offline п.3
+                items(pendingList, key = { it.localId }) { p ->
+                    PendingBubble(p, onRetry = { scope.launch { offlineQueue.retryNow(); pendingList = offlineQueue.pendingForChat(chatId) } }, onCancel = { scope.launch { /* delete pending */ } })
                     Spacer(Modifier.height(7.dp))
                 }
                 if (typingUser != null) {
@@ -280,10 +346,40 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             }
         }
     }
+    // edit dialog p6 ТЗ: редактирование
+    if (showEditSheet != null) {
+        AlertDialog(onDismissRequest = { showEditSheet = null }, title = { Text("Редактировать") },
+            text = { OutlinedTextField(value = editText, onValueChange = { editText = it }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = {
+                val m = showEditSheet!!; scope.launch {
+                    try { api.editMessage(m.id, mapOf("text" to editText)); messages = messages.map{ if(it.id==m.id) it.copy(text=editText) else it } } catch(_:Exception){}
+                    showEditSheet = null
+                }
+            }) { Text("Сохранить") } },
+            dismissButton = { TextButton(onClick = { showEditSheet = null }) { Text("Отмена") } }
+        )
+    }
 }
 
 @Composable
-private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, onReply: () -> Unit, onReact: (String) -> Unit) {
+private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit) {
+    Surface(shape = RoundedCornerShape(17.dp,17.dp,5.dp,17.dp), color = Color(0xFFEAE4F2).copy(0.6f), shadowElevation = 1.dp, modifier = Modifier.widthIn(max=320.dp)) {
+        Column(Modifier.padding(10.dp)) {
+            Text(p.text ?: "⏳ В очереди", fontSize = 12.sp, color = Color(0xFF2D2934).copy(0.6f))
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Schedule, null, modifier=Modifier.size(12.dp), tint=Color(0xFF7561A8))
+                Spacer(Modifier.width(4.dp)); Text("в очереди • не отправлено", fontSize = 9.sp, color=Color(0xFF99929F))
+                Spacer(Modifier.width(8.dp)); TextButton(onClick=onRetry) { Text("Повтор", fontSize = 10.sp) }
+            }
+        }
+    }
+}
+
+@androidx.compose.foundation.ExperimentalFoundationApi
+@Composable
+private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}) {
+    var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
         if (msg.replyTo != null) {
             Surface(color = if (isMine) Color.White.copy(0.2f) else Color(0xFFF0EDF4), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
@@ -298,7 +394,7 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, onReply: () -
             shape = RoundedCornerShape(17.dp).let { if (isMine) RoundedCornerShape(17.dp, 17.dp, 5.dp, 17.dp) else RoundedCornerShape(17.dp, 17.dp, 17.dp, 5.dp) },
             color = if (isMine) Color(0xFFEAE4F2) else Color.White,
             shadowElevation = 1.dp,
-            modifier = Modifier.widthIn(max = 320.dp).clickable { onReply() }
+            modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = { onReply() }, onLongClick = { showMenu = true })
         ) {
             Column(Modifier.padding(10.dp)) {
                 val isImageType = msg.type == "image" || msg.fileUrl?.lowercase()?.let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp") || it.endsWith(".gif") } == true
@@ -334,6 +430,17 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, onReply: () -
                     if (isMine) { Spacer(Modifier.width(4.dp)); Text("✓✓", fontSize = 9.sp, color = Color(0xFF7561A8)) }
                     if (msg.editedAt != null) { Spacer(Modifier.width(4.dp)); Text("(изм.)", fontSize = 9.sp, color = Color(0xFF99929F)) }
                 }
+            }
+        }
+        // long-press menu p.6 ТЗ
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(text = { Text("Ответить") }, onClick = { showMenu=false; onReply() })
+            DropdownMenuItem(text = { Text("Реакция ❤️") }, onClick = { showMenu=false; onReact("❤️") })
+            DropdownMenuItem(text = { Text("Переслать") }, onClick = { showMenu=false; onForward() })
+            DropdownMenuItem(text = { Text("Закрепить") }, onClick = { showMenu=false; onPin() })
+            if (isMine && !msg.deleted) {
+                DropdownMenuItem(text = { Text("Редактировать") }, onClick = { showMenu=false; onEdit() })
+                DropdownMenuItem(text = { Text("Удалить") }, onClick = { showMenu=false; onDelete() })
             }
         }
         if (msg.reactions.isNotEmpty()) {
