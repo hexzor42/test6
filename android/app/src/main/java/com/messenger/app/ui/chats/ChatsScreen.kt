@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.messenger.app.data.local.ChatSettingsManager
 import com.messenger.app.data.local.PinnedChatsManager
 import com.messenger.app.data.local.SessionManager
 import com.messenger.app.data.remote.ApiFactory
@@ -72,6 +73,11 @@ fun ChatsScreen(
 
     val pinnedManager = remember(ctx) { PinnedChatsManager(ctx) }
     val pinnedIds by pinnedManager.pinnedFlow.collectAsState(initial = emptySet())
+    val chatSettings = remember(ctx) { ChatSettingsManager(ctx) }
+    val mutedIds by chatSettings.mutedFlow.collectAsState(initial = emptySet())
+    val archivedIds by chatSettings.archivedFlow.collectAsState(initial = emptySet())
+    var searchActive by remember { mutableStateOf(false) }
+    var deleteConfirm by remember { mutableStateOf<ChatDto?>(null) }
     suspend fun refresh() {
         try { chats = api.chats() } catch (_: Exception) {} finally { loading = false }
         try { stories = api.storiesFeed() } catch (_: Exception) {}
@@ -89,17 +95,18 @@ fun ChatsScreen(
         if (searchQ.length >= 2) try { searchResults = api.searchUsers(searchQ) } catch (_: Exception) {} else searchResults = emptyList()
     }
 
-    val filters = listOf("Все", "Личные", "Группы", "Непрочитанные")
+    val filters = listOf("Все", "Личные", "Группы", "Непрочитанные", "Архив")
     val filtered = remember(chats, query, filter, pinnedIds) {
         var list = chats
         if (query.isNotBlank()) {
-            list = list.filter { (it.title ?: "").contains(query, true) || (it.lastText ?: "").contains(query, true) }
+            list = list.filter { (it.title ?: "").contains(query, true) || (it.lastText ?: "").contains(query, true) || (it.otherUser?.username ?: "").contains(query, true) }
         } else {
             list = when (filter) {
-                "Личные" -> list.filter { it.type == "direct" }
-                "Группы" -> list.filter { it.type == "group" || it.type == "channel" }
-                "Непрочитанные" -> list.filter { it.unread > 0 }
-                else -> list
+                "Личные" -> list.filter { it.type == "direct" && it.id !in archivedIds }
+                "Группы" -> list.filter { (it.type == "group" || it.type == "channel") && it.id !in archivedIds }
+                "Непрочитанные" -> list.filter { it.unread > 0 && it.id !in archivedIds }
+                "Архив" -> list.filter { it.id in archivedIds }
+                else -> list.filter { it.id !in archivedIds }
             }
         }
         list.sortedWith(compareByDescending<ChatDto> { pinnedIds.contains(it.id) }.thenByDescending { it.lastAt ?: 0 })
@@ -114,18 +121,33 @@ fun ChatsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BrandMark(30.dp)
-                        Spacer(Modifier.width(9.dp))
-                        Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface)
+                    if (searchActive) {
+                        IconButton(onClick = { searchActive=false; query="" }) { Icon(Icons.Default.ArrowBack, null, tint = Color(0xFF655E6D)) }
+                        OutlinedTextField(
+                            value = query, onValueChange = { query = it },
+                            placeholder = { Text("Поиск чатов…", fontSize = 13.sp) },
+                            singleLine = true, modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant),
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        )
+                        if (query.isNotEmpty()) IconButton(onClick = { query="" }) { Icon(Icons.Default.Close, null, tint = Color(0xFF8C8791), modifier = Modifier.size(18.dp)) }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BrandMark(30.dp)
+                            Spacer(Modifier.width(9.dp))
+                            Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IconButton(onClick = { searchActive = true }) { Icon(Icons.Default.Search, null, tint = Color(0xFF655E6D)) }
+                            IconButton(onClick = { onOpenProfile() }) { Icon(Icons.Default.Person, null, tint = Color(0xFF655E6D)) }
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(onClick = { /* focus search */ }) {
-                            Icon(Icons.Default.Search, null, tint = Color(0xFF655E6D))
-                        }
-                        IconButton(onClick = { onOpenProfile() }) {
-                            Icon(Icons.Default.Person, null, tint = Color(0xFF655E6D))
-                        }
+                }
+                if (archivedIds.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Архив: ${archivedIds.size}", fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { filter = if (filter=="Архив") "Все" else "Архив" }) { Text(if (filter=="Архив") "Все" else "Показать", fontSize = 12.sp) }
                     }
                 }
             }
@@ -196,20 +218,26 @@ fun ChatsScreen(
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(filtered, key = { it.id }) { chat ->
                             val isPinned = chat.id in pinnedIds
+                            val isMuted = chat.id in mutedIds
+                            val isArchived = chat.id in archivedIds
                             ChatRowCaducei(
                                 chat = chat,
                                 isPinned = isPinned,
+                                isMuted = isMuted,
+                                isArchived = isArchived,
                                 pinnedTotal = pinnedIds.size,
                                 onClick = { onOpenChat(chat.id) },
                                 onTogglePin = {
                                     scope.launch {
-                                        if (pinnedIds.size >= 5 && !isPinned) {
-                                            snackbarHostState.showSnackbar("Можно закрепить только 5 чатов")
-                                        } else {
-                                            pinnedManager.toggle(chat.id, isPinned)
-                                        }
+                                        if (pinnedIds.size >= 5 && !isPinned) snackbarHostState.showSnackbar("Можно закрепить только 5 чатов")
+                                        else pinnedManager.toggle(chat.id, isPinned)
                                     }
-                                }
+                                },
+                                onToggleMute = { scope.launch { chatSettings.toggleMute(chat.id, isMuted); snackbarHostState.showSnackbar(if (isMuted) "Уведомления включены" else "Чат заглушён") } },
+                                onToggleArchive = { scope.launch { chatSettings.toggleArchive(chat.id, isArchived) } },
+                                onMarkRead = { scope.launch { try { val lastId = chat.lastAt?.toInt() ?: chat.id; api.markRead(chat.id, mapOf("lastId" to lastId)); if (chat.unread>0) refresh(); snackbarHostState.showSnackbar("Отмечено прочитанным") } catch(_:Exception){} } },
+                                onMarkUnread = { scope.launch { try { api.markRead(chat.id, mapOf("lastId" to 0)); refresh(); snackbarHostState.showSnackbar("Отмечено непрочитанным") } catch(_:Exception){} } },
+                                onDelete = { deleteConfirm = chat }
                             )
                             Divider(color = Color(0xFFF2F0F3), thickness = 1.dp, modifier = Modifier.padding(start = 68.dp))
                         }
@@ -217,6 +245,20 @@ fun ChatsScreen(
                 }
             }
         }
+    }
+
+    if (deleteConfirm != null) {
+        val dc = deleteConfirm!!
+        AlertDialog(
+            onDismissRequest = { deleteConfirm = null },
+            title = { Text("Удалить чат?", fontWeight = FontWeight.Bold) },
+            text = { Text("Удалить \"${dc.title ?: "Чат #${dc.id}"}\"? Для владельца чат удалится у всех, для участника — выйдете из чата.") },
+            confirmButton = { TextButton(onClick = {
+                val id = dc.id; deleteConfirm = null
+                scope.launch { try { api.deleteChat(id); refresh(); snackbarHostState.showSnackbar("Чат удалён") } catch(e:Exception){ snackbarHostState.showSnackbar(e.message ?: "Ошибка удаления") } }
+            }) { Text("Удалить", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleteConfirm = null }) { Text("Отмена") } }
+        )
     }
 
     if (showSearchDialog) {
@@ -260,7 +302,11 @@ fun ChatsScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, pinnedTotal: Int = 0, onClick: () -> Unit, onTogglePin: () -> Unit) {
+private fun ChatRowCaducei(
+    chat: ChatDto, isPinned: Boolean, isMuted: Boolean = false, isArchived: Boolean = false, pinnedTotal: Int = 0,
+    onClick: () -> Unit, onTogglePin: () -> Unit,
+    onToggleMute: () -> Unit = {}, onToggleArchive: () -> Unit = {}, onMarkRead: () -> Unit = {}, onMarkUnread: () -> Unit = {}, onDelete: () -> Unit = {}
+) {
     var showMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { showMenu = true }).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).padding(8.dp),
@@ -276,9 +322,11 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, pinnedTotal: Int = 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(chat.title ?: "Чат #${chat.id}", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false), color = MaterialTheme.colorScheme.onSurface)
+                Text(chat.title ?: "Чат #${chat.id}", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false), color = if (isArchived) Color(0xFF9B96A0) else MaterialTheme.colorScheme.onSurface)
                 if (chat.otherUser?.isVerified == true) { Spacer(Modifier.width(4.dp)); VerifiedBadge(badge = chat.otherUser.verifiedBadge, size = 13.dp) }
                 if (chat.isEncrypted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Default.Lock, null, tint = Color(0xFF7561A8), modifier = Modifier.size(13.dp)) }
+                if (isMuted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Default.NotificationsOff, null, tint = Color(0xFF9B96A0), modifier = Modifier.size(13.dp)) }
+                if (isArchived) { Spacer(Modifier.width(4.dp)); Icon(Icons.Default.Archive, null, tint = Color(0xFF9B96A0), modifier = Modifier.size(13.dp)) }
                 Spacer(Modifier.width(6.dp))
                 Text(chat.lastAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", fontSize = 11.sp, color = Color(0xFF8E8798), fontWeight = FontWeight.Medium)
             }
@@ -295,19 +343,29 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, pinnedTotal: Int = 
                 )
                 Spacer(Modifier.width(6.dp))
                 if (chat.unread > 0) {
-                    Box(modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(if (isMuted) Color(0xFF9B96A0) else MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
                         Text(if (chat.unread > 99) "99+" else chat.unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 } else if (isPinned) {
-                    Icon(Icons.Default.PushPin, null, tint = Color(0xFF7561A8), modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.PushPin, null, tint = if (isArchived) Color(0xFFB0ABB5) else Color(0xFF7561A8), modifier = Modifier.size(16.dp))
+                } else if (isMuted) {
+                    Icon(Icons.Default.NotificationsOff, null, tint = Color(0xFFB0ABB5), modifier = Modifier.size(14.dp))
                 }
             }
         }
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(text = { Text(if (isPinned) "Открепить" else "Закрепить") }, onClick = { showMenu = false; onTogglePin() })
-            if (!isPinned) {
-                DropdownMenuItem(text = { Text("Закреплено: $pinnedTotal/5", color = Color(0xFF99929F)) }, onClick = {})
-            }
+            DropdownMenuItem(text = { Text("Открыть") }, leadingIcon = { Icon(Icons.Default.Chat, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu=false; onClick() })
+            DropdownMenuItem(text = { Text(if (isPinned) "Открепить" else "Закрепить") }, leadingIcon = { Icon(Icons.Default.PushPin, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu = false; onTogglePin() })
+            DropdownMenuItem(
+                text = { Text(if (isMuted) "Включить уведомления" else "Выключить уведомления") },
+                leadingIcon = { Icon(if (isMuted) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff, null, modifier = Modifier.size(18.dp)) },
+                onClick = { showMenu=false; onToggleMute() }
+            )
+            if (chat.unread > 0) DropdownMenuItem(text = { Text("Отметить прочитанным") }, leadingIcon = { Icon(Icons.Default.DoneAll, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu=false; onMarkRead() })
+            else DropdownMenuItem(text = { Text("Отметить непрочитанным") }, leadingIcon = { Icon(Icons.Default.Drafts, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu=false; onMarkUnread() })
+            DropdownMenuItem(text = { Text(if (isArchived) "Разархивировать" else "Архивировать") }, leadingIcon = { Icon(Icons.Default.Archive, null, modifier = Modifier.size(18.dp)) }, onClick = { showMenu=false; onToggleArchive() })
+            DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)) }, onClick = { showMenu=false; onDelete() })
+            DropdownMenuItem(text = { Text("Закреплено: $pinnedTotal/5", color = Color(0xFF99929F), fontSize = 11.sp) }, onClick = {})
         }
     }
 }

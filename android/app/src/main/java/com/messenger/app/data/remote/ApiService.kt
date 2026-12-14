@@ -33,6 +33,7 @@ interface ApiService {
 
     @POST("api/chats/{id}/members") suspend fun addMember(@Path("id") id: Int, @Body body: Map<String, Int>): Map<String, Any>
     @DELETE("api/chats/{id}/members/{userId}") suspend fun removeMember(@Path("id") id: Int, @Path("userId") userId: Int): Map<String, Any>
+    @DELETE("api/chats/{id}") suspend fun deleteChat(@Path("id") id: Int): Map<String, Any>
 
     @GET("api/chats/{id}/messages") suspend fun messages(@Path("id") chatId: Int, @Query("before") before: Int? = null, @Query("limit") limit: Int = 50): List<MessageDto>
     @GET("api/chats/{id}/search") suspend fun searchMessages(@Path("id") chatId: Int, @Query("q") q: String): List<MessageDto>

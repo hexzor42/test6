@@ -65,6 +65,27 @@ router.post('/chats/:id/members', (req, res) => {
   res.json({ ok: true });
 });
 
+// DELETE /api/chats/:id — удалить/выйти из чата (owner удаляет для всех, member выходит)
+router.delete('/chats/:id', (req, res) => {
+  const chatId = Number(req.params.id);
+  if (!chatId) return res.status(400).json({ error: 'Bad id' });
+  const me = memberOf.get(chatId, req.userId);
+  if (!me) return res.status(403).json({ error: 'Not a member' });
+  const chat = chatById.get(chatId);
+  if (!chat) return res.status(404).json({ error: 'Not found' });
+  const { db } = require('../db');
+  if (me.role === 'owner') {
+    try { db.prepare('DELETE FROM chats WHERE id=?').run(chatId); } catch(e) { return res.status(500).json({ error: e.message }); }
+    req.app.locals.io.to(`chat:${chatId}`).emit('chat:deleted', { chatId });
+    req.app.locals.io.emit('chat:updated', { chatId });
+  } else {
+    try { db.prepare('DELETE FROM chat_members WHERE chat_id=? AND user_id=?').run(chatId, req.userId); } catch(e) { return res.status(500).json({ error: e.message }); }
+    req.app.locals.io.to(`chat:${chatId}`).emit('chat:member_removed', { chatId, userId: req.userId });
+    req.app.locals.io.to(`user:${req.userId}`).emit('chat:updated', { chatId });
+  }
+  res.json({ ok: true });
+});
+
 // DELETE /api/chats/:id/members/:userId — удалить участника (owner может кикать, участник может выйти сам)
 router.delete('/chats/:id/members/:userId', (req, res) => {
   const chatId = Number(req.params.id);
