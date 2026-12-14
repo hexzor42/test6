@@ -117,7 +117,7 @@ fun ChatInfoScreen(chatId: Int, api: ApiService, onBack: ()->Unit, onOpenUser:(I
                         ListItem(
                             headlineContent = { Text(m.displayName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) },
                             supportingContent = { Text("@${m.username} • ${m.role}" + if(m.online) " • в сети" else "", fontSize=12.sp, color=Color(0xFF8E8894)) },
-                            leadingContent = { CaduceiAvatar(url=m.avatarUrl?.let{ ApiFactory.fileUrl(it)}, fallback=m.displayName.take(1), size=44.dp) },
+                            leadingContent = { CaduceiAvatar(url=m.avatarUrl?.let{ ApiFactory.fileUrl(it)}, fallback=m.displayName.take(1), size=44.dp, isMuted=false, isArchived=false) },
                             trailingContent = {
                                 IconButton(onClick={ onOpenUser(m.id) }) { Icon(Icons.Default.Person, null, tint=Color(0xFF7561A8)) }
                             },
@@ -220,7 +220,7 @@ private fun AddMemberSheet(chatId:Int, api:ApiService, onAdded:()->Unit, onDismi
             Spacer(Modifier.height(8.dp))
             LazyColumn(modifier=Modifier.heightIn(max=200.dp)){
                 items(res, key={it.id}){ u ->
-                    ListItem(headlineContent={Text(u.displayName, fontSize=13.sp, fontWeight=FontWeight.SemiBold)}, supportingContent={Text("@${u.username}", fontSize=11.sp)}, leadingContent={ CaduceiAvatar(url=u.avatarUrl?.let{ApiFactory.fileUrl(it)}, fallback=u.displayName.take(1), size=36.dp)}, trailingContent={
+                    ListItem(headlineContent={Text(u.displayName, fontSize=13.sp, fontWeight=FontWeight.SemiBold)}, supportingContent={Text("@${u.username}", fontSize=11.sp)}, leadingContent={ CaduceiAvatar(url=u.avatarUrl?.let{ApiFactory.fileUrl(it)}, fallback=u.displayName.take(1), size=36.dp, isMuted=false, isArchived=false)}, trailingContent={
                         TextButton(onClick={
                             scope.launch{
                                 try{ api.addMember(chatId, mapOf("userId" to u.id)); onAdded() }catch(e:Exception){}
