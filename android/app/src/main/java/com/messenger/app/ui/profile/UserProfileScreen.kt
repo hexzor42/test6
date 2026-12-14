@@ -2,6 +2,7 @@ package com.messenger.app.ui.profile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,7 +159,6 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
             }
         }
     }
-    }
     if (viewerIndex != null) {
         val currentUser = user
         val list = if (photos.isNotEmpty()) photos else listOfNotNull(currentUser?.avatarUrl)
@@ -180,6 +181,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
                 }
             }
         }
+    }
 }
 
 @Composable
