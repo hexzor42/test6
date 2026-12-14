@@ -69,7 +69,7 @@ fun AppNavHost() {
     }
 
     LaunchedEffect(Unit){
-        launch { socket.callIncoming.collect { call -> nav.navigate("call/${call.id}/0/${call.type==\"video\"}/${call.caller_id}") } }
+        launch { socket.callIncoming.collect { call -> nav.navigate("call/${call.id}/0/${call.type=="video"}/${call.caller_id}") } }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
