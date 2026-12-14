@@ -1,4 +1,3 @@
-// fix APK-36 rebuild 2026-12-14
 package com.messenger.app.ui.chat
 
 import androidx.compose.foundation.background
@@ -76,7 +75,7 @@ fun ChatInfoScreen(chatId: Int, api: ApiService, onBack: ()->Unit, onOpenUser:(I
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             item {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CaduceiAvatar(url = d.avatarUrl?.let{ ApiFactory.fileUrl(it) }, fallback = (d.title ?: "Чат").take(1), size = 84.dp)
+                    CaduceiAvatar(url = d.avatarUrl?.let{ ApiFactory.fileUrl(it) }, fallback = (d.title ?: "Чат").take(1), size = 84.dp, isMuted = isMuted, isArchived = isArchived)
                     Spacer(Modifier.height(12.dp))
                     Text(d.title ?: "Чат #${d.id}", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
