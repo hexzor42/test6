@@ -27,8 +27,8 @@ interface ApiService {
     @GET("api/chats") suspend fun chats(): List<ChatDto>
     @GET("api/chats/{id}") suspend fun chatDetail(@Path("id") id: Int): ChatDetailDto
     @POST("api/chats/direct") suspend fun createDirect(@Body body: Map<String, Int>): Map<String, Int>
-    @POST("api/chats/group") suspend fun createGroup(@Body body: Map<String, Any>): Map<String, Int>
-    @POST("api/chats/channel") suspend fun createChannel(@Body body: Map<String, Any>): Map<String, Int>
+    @POST("api/chats/group") suspend fun createGroup(@Body body: CreateChatRequest): Map<String, Int>
+    @POST("api/chats/channel") suspend fun createChannel(@Body body: CreateChatRequest): Map<String, Int>
     @POST("api/chats/{id}/encrypted") suspend fun setEncrypted(@Path("id") id: Int, @Body body: Map<String, Boolean>): Map<String, Any>
 
     @POST("api/chats/{id}/members") suspend fun addMember(@Path("id") id: Int, @Body body: Map<String, Int>): Map<String, Any>
@@ -81,7 +81,7 @@ interface ApiService {
     @GET("api/bots/{id}/commands") suspend fun botCommands(@Path("id") id:Int): List<BotCommandDto>
 
     // calls WebRTC
-    @POST("api/calls") suspend fun createCall(@Body body: Map<String,Any>): CallDto
+    @POST("api/calls") suspend fun createCall(@Body body: CreateCallRequest): CallDto
     @GET("api/calls") suspend fun calls(): List<CallDto>
     @GET("api/calls/{id}") suspend fun callById(@Path("id") id:Int): CallDto
     @POST("api/calls/{id}/accept") suspend fun acceptCall(@Path("id") id:Int): CallDto
@@ -143,6 +143,10 @@ interface ApiService {
     @POST("api/users/{id}/verify") suspend fun setUserVerify(@Path("id") id:Int, @Body body: Map<String,Any>): Map<String,Any>
     @POST("api/users/{id}/admin") suspend fun setUserAdmin(@Path("id") id:Int, @Body body: Map<String,Any>): Map<String,Any>
 }
+
+
+data class CreateChatRequest(val title: String, val memberIds: List<Int> = emptyList())
+data class CreateCallRequest(val calleeId: Int, val chatId: Int? = null, val type: String = "voice")
 
 object ApiFactory {
     fun create(session: SessionManager): ApiService {

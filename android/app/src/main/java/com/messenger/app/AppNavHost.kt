@@ -12,6 +12,7 @@ import com.messenger.app.data.local.PushManager
 import com.messenger.app.data.local.SessionManager
 import com.messenger.app.data.remote.ApiFactory
 import com.messenger.app.data.remote.SocketManager
+import com.messenger.app.data.remote.CreateCallRequest
 import com.messenger.app.ui.auth.AuthScreen
 import com.messenger.app.ui.bots.BotsScreen
 import com.messenger.app.ui.calls.CallScreen
@@ -103,7 +104,7 @@ fun AppNavHost() {
                 onCall={ chatId, peerId, isVideo ->
                     scope.launch{
                         try{
-                            val call = api.createCall(mapOf("calleeId" to peerId, "chatId" to chatId, "type" to if(isVideo) "video" else "voice"))
+                            val call = api.createCall(CreateCallRequest(peerId, chatId, if(isVideo) "video" else "voice"))
                             nav.navigate("call/${call.id}/1/$isVideo/$peerId")
                         } catch(e: Exception){}
                     }
@@ -124,7 +125,7 @@ fun AppNavHost() {
         composable("profile"){ ProfileScreen(api=api, onBack={ nav.popBackStack() }) }
         composable("user/{userId}", arguments=listOf(navArgument("userId"){type=NavType.IntType})){ bs->
             val uid=bs.arguments!!.getInt("userId")
-            UserProfileScreen(api=api, userId=uid, onBack={ nav.popBackStack() }, onOpenChat={ cid-> nav.navigate("chat/$cid") }, onCall={ peerId -> scope.launch{ try{ val call=api.createCall(mapOf("calleeId" to peerId, "type" to "voice")); nav.navigate("call/${call.id}/1/false/$peerId")}catch(_:Exception){} } })
+            UserProfileScreen(api=api, userId=uid, onBack={ nav.popBackStack() }, onOpenChat={ cid-> nav.navigate("chat/$cid") }, onCall={ peerId -> scope.launch{ try{ val call=api.createCall(CreateCallRequest(peerId, null, "voice")); nav.navigate("call/${call.id}/1/false/$peerId")}catch(_:Exception){} } })
         }
         composable("group_create"){ GroupCreateScreen(api=api, isChannel=false, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }
         composable("channel_create"){ GroupCreateScreen(api=api, isChannel=true, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }

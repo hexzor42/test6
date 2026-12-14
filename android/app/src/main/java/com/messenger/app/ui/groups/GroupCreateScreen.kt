@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.messenger.app.data.remote.ApiFactory
 import com.messenger.app.data.remote.ApiService
+import com.messenger.app.data.remote.CreateChatRequest
 import com.messenger.app.ui.components.CaduceiAvatar
 import kotlinx.coroutines.launch
 
@@ -49,8 +50,8 @@ fun GroupCreateScreen(api: ApiService, isChannel: Boolean = false, onBack: () ->
                     scope.launch {
                         loading = true; errorMsg = null
                         try {
-                            val res = if (isChannel) api.createChannel(mapOf("title" to title.trim(), "memberIds" to selected.map{it.id}))
-                                      else api.createGroup(mapOf("title" to title.trim(), "memberIds" to selected.map{it.id}))
+                            val res = if (isChannel) api.createChannel(CreateChatRequest(title.trim(), selected.map{it.id}))
+                                      else api.createGroup(CreateChatRequest(title.trim(), selected.map{it.id}))
                             val newId = res["id"] ?: res["chatId"] ?: res.values.firstOrNull()
                             if (newId != null) onCreated(newId) else { errorMsg = "Сервер не вернул id: $res" }
                         } catch(e: Exception){ errorMsg = e.message ?: "Ошибка создания: проверь интернет" } finally { loading = false }

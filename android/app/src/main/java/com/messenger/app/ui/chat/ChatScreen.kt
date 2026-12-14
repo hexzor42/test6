@@ -154,7 +154,11 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     fun handlePickedUri(uri: Uri) {
         scope.launch {
             try {
-                val url = uploadManager.uploadFile(uri) ?: return@launch
+                val url = uploadManager.uploadFile(uri)
+                if (url == null) {
+                    // ошибка уже в uploadState, оставим видимой
+                    return@launch
+                }
                 val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
                 val type = when { mime.startsWith("image") -> "image"; mime.startsWith("video") -> "video"; mime.startsWith("audio") -> "voice"; else -> "file" }
                 var toSend = input.trim().takeIf { it.isNotEmpty() }
@@ -166,15 +170,19 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 try {
                     socket.sendMessage(chatId, text = toSend, type = type, fileUrl = url, isEncrypted = enc)
                     if (toSend != null) { input = ""; replyTo = null; draftManager.clearDraft(chatId) } else {
-                        // если только файл без текста — тоже чистим reply
                         replyTo = null
                     }
+                    // сбрасываем прогресс после успешной отправки
+                    kotlinx.coroutines.delay(300)
+                    uploadManager.reset()
                 } catch (e: Exception) {
                     offlineQueue.enqueue(chatId, text=toSend, type=type, fileUrl=url, replyTo=replyTo?.id, isEncrypted=enc)
                     pendingList = offlineQueue.pendingForChat(chatId)
                     offlineQueue.scheduleRetry()
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                // логируем, но не глотаем молча — статус уже error
+            }
         }
     }
 

@@ -68,6 +68,7 @@ fun ChatsScreen(
     var stories by remember { mutableStateOf<List<StoryFeedDto>>(emptyList()) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val pinnedManager = remember(ctx) { PinnedChatsManager(ctx) }
     val pinnedIds by pinnedManager.pinnedFlow.collectAsState(initial = emptySet())
@@ -129,6 +130,7 @@ fun ChatsScreen(
                 }
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             var fabMenu by remember { mutableStateOf(false) }
             Box {
@@ -197,11 +199,12 @@ fun ChatsScreen(
                             ChatRowCaducei(
                                 chat = chat,
                                 isPinned = isPinned,
+                                pinnedTotal = pinnedIds.size,
                                 onClick = { onOpenChat(chat.id) },
                                 onTogglePin = {
                                     scope.launch {
                                         if (pinnedIds.size >= 5 && !isPinned) {
-                                            // лимит 5 — можно показать тост, пока тихо
+                                            snackbarHostState.showSnackbar("Можно закрепить только 5 чатов")
                                         } else {
                                             pinnedManager.toggle(chat.id, isPinned)
                                         }
@@ -257,7 +260,7 @@ fun ChatsScreen(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit, onTogglePin: () -> Unit) {
+private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, pinnedTotal: Int = 0, onClick: () -> Unit, onTogglePin: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { showMenu = true }).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).padding(8.dp),
@@ -303,7 +306,7 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
             DropdownMenuItem(text = { Text(if (isPinned) "Открепить" else "Закрепить") }, onClick = { showMenu = false; onTogglePin() })
             if (!isPinned) {
-                DropdownMenuItem(text = { Text("Закреплено: ${if (isPinned) 1 else 0}/5", color = Color(0xFF99929F)) }, onClick = {})
+                DropdownMenuItem(text = { Text("Закреплено: $pinnedTotal/5", color = Color(0xFF99929F)) }, onClick = {})
             }
         }
     }

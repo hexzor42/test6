@@ -26,9 +26,13 @@ class MediaUploadManager(private val context: Context, private val tokenProvider
         val resolver = context.contentResolver
         val mime = resolver.getType(uri) ?: "application/octet-stream"
         val bytes = resolver.openInputStream(uri)?.readBytes() ?: throw IOException("read failed")
-        val fileName = resolver.query(uri, null, null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else "file"
-        } ?: "file_${System.currentTimeMillis()}"
+var fileName = resolver.query(uri, null, null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(c.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)) else null
+        } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.contains('.') } 
+        if (fileName.isNullOrBlank()) {
+            val ext = when { mime == "image/jpeg" -> ".jpg"; mime == "image/png" -> ".png"; mime == "image/webp" -> ".webp"; mime == "video/mp4" -> ".mp4"; mime.startsWith("image") -> ".jpg"; mime.startsWith("video") -> ".mp4"; else -> "" }
+            fileName = "file_${System.currentTimeMillis()}$ext"
+        }
 
         val progressBody = ProgressRequestBody(bytes.toRequestBody(mime.toMediaType())) { p -> 
             _state.value = _state.value.copy(progress = p)
