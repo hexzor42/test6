@@ -35,7 +35,7 @@ import com.messenger.app.data.remote.ApiService
 import com.messenger.app.data.remote.dto.UserDto
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenChat: (Int) -> Unit = {}, onCall: (Int) -> Unit = {}) {
     var user by remember { mutableStateOf<UserDto?>(null) }
@@ -157,8 +157,10 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
             }
         }
     }
+    }
     if (viewerIndex != null) {
-        val list = if (photos.isNotEmpty()) photos else listOfNotNull(u?.avatarUrl)
+        val currentUser = user
+        val list = if (photos.isNotEmpty()) photos else listOfNotNull(currentUser?.avatarUrl)
         val start = if (viewerIndex == -1) 0 else viewerIndex!!
         val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = start, pageCount = { list.size })
         androidx.compose.ui.window.Dialog(onDismissRequest = { viewerIndex = null }) {
@@ -178,7 +180,6 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
                 }
             }
         }
-    }
 }
 
 @Composable

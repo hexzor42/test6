@@ -40,7 +40,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ChatsScreen(
     api: ApiService,
@@ -254,6 +254,7 @@ fun ChatsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit, onTogglePin: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
