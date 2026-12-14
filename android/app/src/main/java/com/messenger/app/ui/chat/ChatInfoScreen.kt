@@ -1,3 +1,4 @@
+// fix APK-36 rebuild 2026-12-14
 package com.messenger.app.ui.chat
 
 import androidx.compose.foundation.background
