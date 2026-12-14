@@ -21,7 +21,7 @@ import com.messenger.app.ui.theme.CaduceiColors
 
 // Avatar с градиентами из прототипа
 @Composable
-fun CaduceiAvatar(url: String?, fallback: String, size: Dp = 48.dp, showOnline: Boolean = false, gradient: List<Color>? = null) {
+fun CaduceiAvatar(url: String?, fallback: String, size: Dp = 48.dp, showOnline: Boolean = false, gradient: List<Color>? = null, isMuted: Boolean = false, isArchived: Boolean = false) {
     Box(contentAlignment = Alignment.Center) {
         if (url != null) {
             AsyncImage(
