@@ -27,6 +27,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,8 +78,11 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     var searchMode by remember { mutableStateOf(false) }
     var searchQ by remember { mutableStateOf("") }
     var searchRes by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
+    var searchIdx by remember { mutableStateOf(0) }
     val listState = rememberLazyListState()
     var meId by remember { mutableStateOf<Int?>(null) }
+    var showScrollDown by remember { mutableStateOf(false) }
+    var isLoadingMore by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Int>()) }
     var showForwardDialog by remember { mutableStateOf(false) }
@@ -142,8 +148,39 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
         launch { socket.pinned.collect { e -> if (e.chatId == chatId) detail = detail?.copy(pinnedMessageIds = if (e.pinned) detail!!.pinnedMessageIds + e.messageId else detail!!.pinnedMessageIds - e.messageId) } }
         launch { socket.typing.collect { e -> if (e.chatId == chatId) { typingUser = if (e.isTyping) e.userId else null; if (e.isTyping) { delay(3000); typingUser = null } } } }
     }
-    LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1) }
-    LaunchedEffect(searchQ) { if (searchQ.length >= 2) try { searchRes = api.searchMessages(chatId, searchQ) } catch (_: Exception) {} else searchRes = emptyList() }
+    LaunchedEffect(messages.size) { if (messages.isNotEmpty() && !searchMode) listState.animateScrollToItem(messages.size - 1) }
+    // show scrollDown when not at bottom
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.firstVisibleItemIndex }.collect { (lastIdx, _) ->
+            val atBottom = lastIdx == null || lastIdx >= messages.size - 2
+            showScrollDown = !atBottom
+        }
+    }
+    // load earlier on scroll to top (§4.4)
+    LaunchedEffect(listState.firstVisibleItemIndex) {
+        if (listState.firstVisibleItemIndex == 0 && messages.isNotEmpty() && !isLoadingMore) {
+            isLoadingMore = true
+            try {
+                val before = messages.firstOrNull()?.id
+                val older = api.messages(chatId, before = before, limit = 30)
+                if (older.isNotEmpty()) {
+                    val decOlder = if (detail?.isEncrypted == true) {
+                        val k = crypto.getChatKey(chatId) ?: try { ensureChatKey(api, crypto, chatId, detail!!) } catch (_:Exception){ null }
+                        if (k != null) older.map { m -> if (m.isEncrypted && m.text!=null) try{ m.copy(text=crypto.aesDecrypt(m.text!!, k)) } catch(_:Exception){ m } else m } else older
+                    } else older
+                    messages = decOlder + messages
+                }
+            } catch(_:Exception){} finally { isLoadingMore = false }
+        }
+    }
+    LaunchedEffect(searchQ) {
+        if (searchQ.length >= 2) try {
+            searchRes = api.searchMessages(chatId, searchQ)
+            searchIdx = if (searchRes.isNotEmpty()) searchRes.size - 1 else 0
+            // jump to match
+            searchRes.getOrNull(searchIdx)?.let { m -> val idx = messages.indexOfFirst { it.id == m.id }; if (idx>=0) listState.animateScrollToItem(idx) }
+        } catch (_: Exception) {} else searchRes = emptyList()
+    }
 
     var showAttachSheet by remember { mutableStateOf(false) }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
@@ -298,7 +335,18 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                                 if (searchQ.isEmpty()) Text("Поиск в чате", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.6f))
                                 OutlinedTextField(value = searchQ, onValueChange = { searchQ = it }, placeholder = {}, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp))
                             }
-                            IconButton(onClick = { searchMode = false; searchQ = "" }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
+                            if (searchRes.isNotEmpty()) {
+                                Text("${searchIdx+1}/${searchRes.size}", fontSize = 11.sp, color = Color(0xFF7561A8), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+                                IconButton(onClick = {
+                                    if (searchIdx > 0) searchIdx-- else searchIdx = searchRes.size-1
+                                    searchRes.getOrNull(searchIdx)?.let { m -> scope.launch { val idx = messages.indexOfFirst { it.id == m.id }; if (idx>=0) listState.animateScrollToItem(idx) } }
+                                }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.KeyboardArrowUp, null, modifier = Modifier.size(18.dp)) }
+                                IconButton(onClick = {
+                                    if (searchIdx < searchRes.size-1) searchIdx++ else searchIdx = 0
+                                    searchRes.getOrNull(searchIdx)?.let { m -> scope.launch { val idx = messages.indexOfFirst { it.id == m.id }; if (idx>=0) listState.animateScrollToItem(idx) } }
+                                }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.KeyboardArrowDown, null, modifier = Modifier.size(18.dp)) }
+                            }
+                            IconButton(onClick = { searchMode = false; searchQ = ""; searchRes = emptyList() }, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
                         }
                     }
                 }
@@ -443,7 +491,25 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                                     }
                                 )
                             }) {
-                            MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied, isSelected = isSelected,
+                            // date grouping: show date header when day changes
+                            val prev = messages.getOrNull(messages.indexOf(msg)-1)
+                            val curDay = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(msg.createdAt))
+                            val prevDay = prev?.let { java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(it.createdAt)) }
+                            if (curDay != prevDay) {
+                                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Surface(shape = RoundedCornerShape(10.dp), color = Color.White.copy(0.8f)) {
+                                        Text(
+                                            when (curDay) {
+                                                java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(System.currentTimeMillis())) -> "Сегодня"
+                                                java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date(System.currentTimeMillis()-24*60*60*1000)) -> "Вчера"
+                                                else -> curDay
+                                            }, fontSize = 11.sp, color = Color(0xFF8F8997), fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                                    }
+                                }
+                            }
+                            val senderName = if (!isMine && (detail?.type=="group" || detail?.type=="channel")) detail?.members?.firstOrNull{ it.id==msg.senderId }?.displayName else null
+                            MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied, isSelected = isSelected, senderName = senderName,
+                                highlight = if (searchMode && searchQ.length>=2 && msg.id == searchRes.getOrNull(searchIdx)?.id) searchQ else null,
                                 onReply = { if (selectionMode) { selectedIds = if (isSelected) selectedIds - msg.id else selectedIds + msg.id } else replyTo = msg },
                                 onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
                                 onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
@@ -467,6 +533,18 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     item { Text("печатает...", fontSize = 10.sp, color = Color(0xFF8D8793), modifier = Modifier.padding(8.dp)) }
                 }
             }
+                // scroll to bottom FAB (§4.4)
+                if (showScrollDown) {
+                    FloatingActionButton(
+                        onClick = { scope.launch { listState.animateScrollToItem(messages.size-1) } },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).size(42.dp),
+                        containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary,
+                        elevation = FloatingActionButtonDefaults.elevation(4.dp)
+                    ) { Icon(Icons.Default.KeyboardArrowDown, null) }
+                }
+                if (isLoadingMore) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).padding(top=8.dp).size(24.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
@@ -604,7 +682,7 @@ private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, isSelected:Boolean=false, repliedMsg: MessageDto? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onLongSelect:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
+private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, isSelected:Boolean=false, repliedMsg: MessageDto? = null, senderName: String? = null, highlight: String? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onLongSelect:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
     var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
         if (msg.replyTo != null) {
@@ -637,8 +715,21 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                     VoiceBubbleCaducei(fileUrl = msg.fileUrl, isMine = isMine, durationSec = msg.duration ?: 0)
                     if (!msg.text.isNullOrBlank()) Spacer(Modifier.height(6.dp))
                 }
+                if (senderName != null && !isMine) {
+                    Text(senderName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7561A8), maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                }
                 if (!msg.text.isNullOrBlank() && !msg.deleted && !(msg.type == "voice" && msg.fileUrl != null)) {
-                    Text(msg.text!!, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
+                    if (!highlight.isNullOrBlank() && msg.text!!.contains(highlight, true)) {
+                        val ann = buildAnnotatedString {
+                            val txt = msg.text!!
+                            var start = 0
+                            while (true) { val idx = txt.indexOf(highlight, start, true); if (idx<0) { append(txt.substring(start)); break }; append(txt.substring(start, idx)); withStyle(SpanStyle(background = Color(0xFFFFEB3B), fontWeight = FontWeight.Bold)) { append(txt.substring(idx, idx+highlight.length)) }; start = idx+highlight.length }
+                        }
+                        Text(ann, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
+                    } else {
+                        Text(msg.text!!, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
+                    }
                 }
                 if (msg.deleted) Text("Сообщение удалено", fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium)
                 if (hasFile && !isImageType && msg.type != "voice") {
