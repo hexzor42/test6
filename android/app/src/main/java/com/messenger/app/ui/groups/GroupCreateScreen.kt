@@ -1,16 +1,26 @@
 package com.messenger.app.ui.groups
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -19,6 +29,9 @@ import com.messenger.app.data.remote.ApiService
 import com.messenger.app.data.remote.CreateChatRequest
 import com.messenger.app.ui.components.CaduceiAvatar
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +43,12 @@ fun GroupCreateScreen(api: ApiService, isChannel: Boolean = false, onBack: () ->
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    // §4.11 аватар + описание
+    var avatarUri by remember { mutableStateOf<Uri?>(null) }
+    var avatarUrl by remember { mutableStateOf<String?>(null) }
+    var description by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? -> if (uri!=null) avatarUri=uri }
 
     LaunchedEffect(searchQ) {
         if (searchQ.length >= 2) try { searchRes = api.searchUsers(searchQ) } catch(_:Exception){} else searchRes = emptyList()
@@ -50,8 +69,21 @@ fun GroupCreateScreen(api: ApiService, isChannel: Boolean = false, onBack: () ->
                     scope.launch {
                         loading = true; errorMsg = null
                         try {
-                            val res = if (isChannel) api.createChannel(CreateChatRequest(title.trim(), selected.map{it.id}))
-                                      else api.createGroup(CreateChatRequest(title.trim(), selected.map{it.id}))
+                            // upload avatar if picked (§4.11)
+                            var finalAvatar: String? = avatarUrl
+                            if (avatarUri != null && finalAvatar==null) {
+                                try {
+                                    val bytes = ctx.contentResolver.openInputStream(avatarUri!!)?.readBytes()
+                                    if (bytes != null) {
+                                        val part = MultipartBody.Part.createFormData("file", "avatar.jpg", bytes.toRequestBody("image/jpeg".toMediaTypeOrNull()))
+                                        val resUp = api.upload(part)
+                                        finalAvatar = resUp["url"]
+                                    }
+                                } catch(_:Exception){}
+                            }
+                            // create chat with optional avatar (server stores if field exists, else ignored gracefully)
+                            val req = CreateChatRequest(title.trim(), selected.map{it.id}, avatarUrl = finalAvatar, description = description.trim().takeIf{it.isNotEmpty()})
+                            val res = if (isChannel) api.createChannel(req) else api.createGroup(req)
                             val newId = res["id"] ?: res["chatId"] ?: res.values.firstOrNull()
                             if (newId != null) onCreated(newId) else { errorMsg = "Сервер не вернул id: $res" }
                         } catch(e: Exception){ errorMsg = e.message ?: "Ошибка создания: проверь интернет" } finally { loading = false }
@@ -66,10 +98,29 @@ fun GroupCreateScreen(api: ApiService, isChannel: Boolean = false, onBack: () ->
         containerColor = MaterialTheme.colorScheme.background
     ) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).fillMaxSize()) {
-            OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("Название", fontWeight = FontWeight.Medium) }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            // avatar picker §4.11
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.size(72.dp).clip(CircleShape).background(Color(0xFFEEEAF5)).clickable{ avatarPicker.launch("image/*") }, contentAlignment = Alignment.Center) {
+                    if (avatarUri != null) {
+                        coil.compose.AsyncImage(model = avatarUri, contentDescription = "Аватар", modifier = Modifier.fillMaxSize().clip(CircleShape))
+                    } else {
+                        Icon(Icons.Default.CameraAlt, null, tint = Color(0xFF7561A8), modifier = Modifier.size(28.dp))
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (isChannel) "Аватар канала" else "Аватар группы", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Нажмите чтобы выбрать фото", fontSize = 11.sp, color = Color(0xFF9B96A0))
+                    if (avatarUri != null) TextButton(onClick={ avatarUri=null }, contentPadding = PaddingValues(0.dp)) { Text("Убрать", fontSize = 12.sp, color = Color(0xFFB96467)) }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(value = title, onValueChange = { title = it; errorMsg = null }, label = { Text("Название", fontWeight = FontWeight.Medium) }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium), shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Описание (необязательно)", fontSize = 12.sp) }, modifier = Modifier.fillMaxWidth(), singleLine = false, minLines = 2, shape = RoundedCornerShape(14.dp), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp))
             Spacer(Modifier.height(12.dp))
             if (errorMsg != null) {
-                Surface(color = Color(0xFFFFE9E9), shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Surface(color = Color(0xFFFFE9E9), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(errorMsg!!, color = Color(0xFFB96467), fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp))
                 }
                 Spacer(Modifier.height(8.dp))
@@ -86,7 +137,7 @@ fun GroupCreateScreen(api: ApiService, isChannel: Boolean = false, onBack: () ->
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            OutlinedTextField(value = searchQ, onValueChange = { searchQ = it }, placeholder = { Text("Поиск пользователей...", fontSize = 13.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            OutlinedTextField(value = searchQ, onValueChange = { searchQ = it }, placeholder = { Text("Поиск пользователей...", fontSize = 13.sp) }, singleLine = true, modifier = Modifier.fillMaxWidth(), textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium), shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(8.dp))
             LazyColumn {
                 items(searchRes) { u ->

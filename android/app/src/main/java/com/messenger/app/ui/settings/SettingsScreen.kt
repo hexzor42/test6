@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +91,10 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
             }
             Section("Внешний вид") {
                 SettingToggleRow(title = "Тёмная тема", subtitle = if (isDark) "Включена" else "Комфортно вечером и ночью", checked = isDark, onToggle = { scope.launch { themeManager.setDark(it) } })
-                SettingRow(icon = Icons.Default.Palette, title = "Оформление чатов", subtitle = "Цвет, фон и размер текста", onClick = {})
+                val fontScale by themeManager.fontScaleFlow.collectAsState(initial = 1f)
+                SectionFontSize(fontScale = fontScale, onSelect = { v -> scope.launch { themeManager.setFontScale(v) } })
+                val wallpaperIdx by themeManager.wallpaperFlow.collectAsState(initial = 0)
+                SectionWallpaper(selected = wallpaperIdx, onSelect = { v -> scope.launch { themeManager.setWallpaper(v) } })
             }
             Section("Помощь") {
                 SettingRow(icon = Icons.Default.Help, title = "Справочный центр", subtitle = "Ответы и поддержка", onClick = {})
@@ -121,6 +125,44 @@ private fun SettingRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
         Text("›", color = Color(0xFFB0ABB5), fontSize = 19.sp)
     }
     Divider(color = Color(0xFFF3F1F4), thickness = 1.dp)
+}
+
+@Composable
+private fun SectionFontSize(fontScale: Float, onSelect: (Float)->Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1EDF6)), contentAlignment = Alignment.Center) { Icon(Icons.Default.TextFields, null, tint=Color(0xFF7561A8), modifier=Modifier.size(17.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) { Text("Размер текста", fontSize=13.sp, fontWeight=FontWeight.SemiBold); Text("Мелкий / Обычный / Крупный", fontSize=11.sp, color=Color(0xFF99939E)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {
+            listOf(0.85f to "Мелкий", 1f to "Обычный", 1.15f to "Крупный").forEach { (v,label) ->
+                val sel = fontScale==v
+                FilterChip(selected = sel, onClick={onSelect(v)}, label={Text(label, fontSize=12.sp, fontWeight=FontWeight.Bold)}, colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Color(0xFF7561A8), selectedLabelColor=Color.White))
+            }
+        }
+        Text("Пример: Привет, как дела? — размер ${when(fontScale){0.85f->"14sp";1.15f->"18sp";else->"16sp"}}", fontSize = (13*fontScale).sp, color=Color(0xFF7561A8), modifier=Modifier.padding(top=6.dp))
+    }
+    Divider(color=Color(0xFFF3F1F4))
+}
+@Composable
+private fun SectionWallpaper(selected:Int, onSelect:(Int)->Unit){
+    Column(Modifier.fillMaxWidth().padding(vertical=8.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically){
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1EDF6)), contentAlignment=Alignment.Center){ Icon(Icons.Default.Wallpaper, null, tint=Color(0xFF7561A8), modifier=Modifier.size(17.dp))}
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)){ Text("Фон чатов", fontSize=13.sp, fontWeight=FontWeight.SemiBold); Text("Светлый / Тёмный / Градиент", fontSize=11.sp, color=Color(0xFF99939E))}
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            listOf(0 to "Светлый", 1 to "Тёмный", 2 to "Градиент").forEach{ (idx,label) ->
+                val sel = selected==idx
+                FilterChip(selected=sel, onClick={onSelect(idx)}, label={Text(label, fontSize=11.sp)}, colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Color(0xFF7561A8), selectedLabelColor=Color.White))
+            }
+        }
+    }
+    Divider(color=Color(0xFFF3F1F4))
 }
 
 @Composable

@@ -146,7 +146,7 @@ interface ApiService {
 }
 
 
-data class CreateChatRequest(val title: String, val memberIds: List<Int> = emptyList())
+data class CreateChatRequest(val title: String, val memberIds: List<Int> = emptyList(), val avatarUrl: String? = null, val description: String? = null)
 data class CreateCallRequest(val calleeId: Int, val chatId: Int? = null, val type: String = "voice")
 
 object ApiFactory {

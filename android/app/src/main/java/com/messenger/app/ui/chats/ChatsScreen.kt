@@ -139,7 +139,7 @@ fun ChatsScreen(
                             Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IconButton(onClick = { searchActive = true }) { Icon(Icons.Default.Search, null, tint = Color(0xFF655E6D)) }
+                            IconButton(onClick = { searchActive = true }) { Icon(Icons.Default.Search, contentDescription="Поиск", tint = Color(0xFF655E6D)) }
                             IconButton(onClick = { onOpenProfile() }) { Icon(Icons.Default.Person, null, tint = Color(0xFF655E6D)) }
                         }
                     }

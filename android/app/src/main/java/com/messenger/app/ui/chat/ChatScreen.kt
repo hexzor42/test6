@@ -44,6 +44,7 @@ import com.messenger.app.data.local.DraftManager
 import com.messenger.app.data.local.MediaUploadManager
 import com.messenger.app.data.local.OfflineQueueManager
 import com.messenger.app.data.local.PendingMessage
+import com.messenger.app.data.local.ThemeManager
 import com.messenger.app.data.local.SoundManager
 import com.messenger.app.data.local.VoicePlayer
 import com.messenger.app.data.local.VoiceRecorder
@@ -184,6 +185,9 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
 
     var showAttachSheet by remember { mutableStateOf(false) }
     var showEmojiPanel by remember { mutableStateOf(false) }
+    val themeManager = remember(ctx) { ThemeManager(ctx) }
+    val fontScale by themeManager.fontScaleFlow.collectAsState(initial=1f)
+    val wallpaperIdx by themeManager.wallpaperFlow.collectAsState(initial=0)
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     // §4.7 предпросмотр вложений с подписью
@@ -476,8 +480,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showAttachSheet = true }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
-                    IconButton(onClick = { showEmojiPanel = !showEmojiPanel }) { Icon(if (showEmojiPanel) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, null, tint = if(showEmojiPanel) MaterialTheme.colorScheme.primary else Color(0xFF837C89)) }
+                    IconButton(onClick = { showAttachSheet = true }) { Icon(Icons.Default.AttachFile, contentDescription="Прикрепить файл", tint = Color(0xFF837C89)) }
+                    IconButton(onClick = { showEmojiPanel = !showEmojiPanel }) { Icon(if (showEmojiPanel) Icons.Default.Keyboard else Icons.Default.EmojiEmotions, contentDescription="Эмодзи", tint = if(showEmojiPanel) MaterialTheme.colorScheme.primary else Color(0xFF837C89)) }
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 11.dp, vertical = 8.dp)) {
                         OutlinedTextField(value = input, onValueChange = { input = it; if (it.isNotEmpty()) scope.launch { socket.sendTyping(chatId, true) } else scope.launch { socket.sendTyping(chatId, false) } }, placeholder = { Text("Сообщение…", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f), fontWeight = FontWeight.Medium) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary), singleLine = false)
                     }
@@ -560,7 +564,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             }
         }
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Color(0xFFF8F6F9)).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { focusManager.clearFocus(); keyboardController?.hide() }) {
+        Box(Modifier.padding(pad).fillMaxSize().background(when(wallpaperIdx){1->Color(0xFF1E1C22);2->Color(0xFFEDE8F5);else->Color(0xFFF8F6F9)}).clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) { focusManager.clearFocus(); keyboardController?.hide() }) {
             // inner content box that stops propagation for inner clicks
             Box(Modifier.fillMaxSize()) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), contentPadding = PaddingValues(vertical = 15.dp)) {
@@ -835,9 +839,9 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                             var start = 0
                             while (true) { val idx = txt.indexOf(highlight, start, true); if (idx<0) { append(txt.substring(start)); break }; append(txt.substring(start, idx)); withStyle(SpanStyle(background = Color(0xFFFFEB3B), fontWeight = FontWeight.Bold)) { append(txt.substring(idx, idx+highlight.length)) }; start = idx+highlight.length }
                         }
-                        Text(ann, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
+                        Text(ann, fontSize = (14*fontScale).sp, lineHeight = (19*fontScale).sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
                     } else {
-                        Text(msg.text!!, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
+                        Text(msg.text!!, fontSize = (14*fontScale).sp, lineHeight = (19*fontScale).sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
                     }
                 }
                 if (msg.deleted) Text("Сообщение удалено", fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium)

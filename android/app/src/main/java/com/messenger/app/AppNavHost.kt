@@ -18,6 +18,7 @@ import com.messenger.app.ui.bots.BotsScreen
 import com.messenger.app.ui.calls.CallScreen
 import com.messenger.app.ui.calls.CallsListScreen
 import com.messenger.app.ui.calls.SfuCallScreen
+import com.messenger.app.ui.chat.ChatInfoScreen
 import com.messenger.app.ui.chat.ChatScreen
 import com.messenger.app.ui.chats.ChatsScreen
 import com.messenger.app.ui.contacts.ContactsScreen
@@ -101,6 +102,7 @@ fun AppNavHost() {
             ChatScreen(chatId=id, api=api, socket=socket, crypto=crypto, session=session,
                 onBack={ nav.navigate("chats"){ popUpTo("chats"){ inclusive=false }; launchSingleTop=true } },
                 onOpenUser={ uid -> nav.navigate("user/$uid") },
+                onOpenInfo={ cid -> nav.navigate("chat_info/$cid") },
                 onCall={ chatId, peerId, isVideo ->
                     scope.launch{
                         try{
@@ -129,6 +131,10 @@ fun AppNavHost() {
         }
         composable("group_create"){ GroupCreateScreen(api=api, isChannel=false, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }
         composable("channel_create"){ GroupCreateScreen(api=api, isChannel=true, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }
+        composable("chat_info/{chatId}", arguments=listOf(navArgument("chatId"){type=NavType.IntType})){ bs->
+            val id=bs.arguments!!.getInt("chatId")
+            com.messenger.app.ui.chat.ChatInfoScreen(chatId=id, api=api, onBack={ nav.popBackStack() }, onOpenUser={ uid-> nav.navigate("user/$uid") }, onOpenChat={ cid-> nav.navigate("chat/$cid") })
+        }
         composable("sessions"){ SessionsScreen(api=api, onBack={ nav.popBackStack() }) }
         composable("sfu/{roomId}", arguments=listOf(navArgument("roomId"){type=NavType.IntType})){ bs->
             val rid=bs.arguments!!.getInt("roomId")

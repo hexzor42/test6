@@ -39,9 +39,9 @@ router.post('/chats/direct', (req, res) => {
 // POST /api/chats/group  { title, memberIds: number[] }
 // POST /api/channels      { title }
 function createChat(type, req, res) {
-  const { title, memberIds } = req.body || {};
+  const { title, memberIds, avatarUrl } = req.body || {};
   if (!title || title.trim().length < 2) return res.status(400).json({ error: 'Title required' });
-  const r = insertChat.run(type, title.trim(), null, req.userId, 0, now());
+  const r = insertChat.run(type, title.trim(), avatarUrl || null, req.userId, 0, now());
   const chatId = r.lastInsertRowid;
   addMember.run(chatId, req.userId, 'owner');
   for (const mid of (memberIds || [])) addMember.run(chatId, Number(mid), 'member');
