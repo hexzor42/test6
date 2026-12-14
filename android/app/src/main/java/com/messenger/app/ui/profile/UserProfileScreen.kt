@@ -43,9 +43,15 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var photos by remember { mutableStateOf<List<String>>(emptyList()) }
+    var viewerIndex by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(userId) {
         loading = true
         try { user = api.userById(userId) } catch (_: Exception) {}
+        try {
+            val list = api.userPhotos(userId)
+            photos = list.mapNotNull { it["file_url"] as? String ?: it["fileUrl"] as? String }
+        } catch(_:Exception){}
         loading = false
     }
 
@@ -72,12 +78,30 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (u.avatarUrl != null) {
-                AsyncImage(model = ApiFactory.fileUrl(u.avatarUrl), contentDescription = null, modifier = Modifier.size(120.dp).clip(CircleShape).background(Color(0xFFF0EEF2)))
-            } else {
-                Box(modifier = Modifier.size(120.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7561A8), Color(0xFFB2A0CE)))), contentAlignment = Alignment.Center) {
-                    Text((u.displayName.take(1)).uppercase(), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
+            Box(modifier = Modifier.size(120.dp).clickable { if (photos.isNotEmpty()) viewerIndex = 0 else if (u.avatarUrl != null) viewerIndex = -1 }) {
+                if (u.avatarUrl != null) {
+                    AsyncImage(model = ApiFactory.fileUrl(u.avatarUrl), contentDescription = null, modifier = Modifier.size(120.dp).clip(CircleShape).background(Color(0xFFF0EEF2)))
+                } else {
+                    Box(modifier = Modifier.size(120.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF7561A8), Color(0xFFB2A0CE)))), contentAlignment = Alignment.Center) {
+                        Text((u.displayName.take(1)).uppercase(), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
+                    }
                 }
+            }
+            if (photos.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Фото — ${photos.size}", fontSize = 11.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(photos.size) { idx ->
+                        val url = photos[idx]
+                        Box(modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF0EEF2)).clickable { viewerIndex = idx }) {
+                            AsyncImage(model = ApiFactory.fileUrl(url), contentDescription = null, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            } else if (u.avatarUrl != null) {
+                Spacer(Modifier.height(8.dp))
+                Text("Нажми на аватар чтобы открыть", fontSize = 11.sp, color = Color(0xFF9B96A0))
             }
             Spacer(Modifier.height(14.dp))
             Text(u.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
@@ -130,6 +154,28 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
                 Text("в сети", fontSize = 12.sp, color = Color(0xFF6D917D))
             } else if (u.lastSeen != null) {
                 Text("был(а) недавно", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (viewerIndex != null) {
+        val list = if (photos.isNotEmpty()) photos else listOfNotNull(u?.avatarUrl)
+        val start = if (viewerIndex == -1) 0 else viewerIndex!!
+        val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = start, pageCount = { list.size })
+        androidx.compose.ui.window.Dialog(onDismissRequest = { viewerIndex = null }) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(0.9f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.pager.HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    AsyncImage(model = ApiFactory.fileUrl(list[page]), contentDescription = null, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                }
+                Row(Modifier.align(Alignment.TopCenter).padding(top=24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${pagerState.currentPage + 1}/${list.size}", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.width(12.dp))
+                    TextButton(onClick = { viewerIndex = null }) { Text("Закрыть", color = Color.White) }
+                }
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom=24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    list.indices.forEach { i ->
+                        Box(Modifier.size(if (i == pagerState.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (i == pagerState.currentPage) Color.White else Color.White.copy(0.4f)))
+                    }
+                }
             }
         }
     }

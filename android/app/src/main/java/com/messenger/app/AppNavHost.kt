@@ -21,7 +21,9 @@ import com.messenger.app.ui.chat.ChatScreen
 import com.messenger.app.ui.chats.ChatsScreen
 import com.messenger.app.ui.contacts.ContactsScreen
 import com.messenger.app.ui.folders.FoldersScreen
+import com.messenger.app.ui.groups.GroupCreateScreen
 import com.messenger.app.ui.reports.ReportsScreen
+import com.messenger.app.ui.settings.SessionsScreen
 import com.messenger.app.ui.settings.SettingsScreen
 import com.messenger.app.ui.splash.SplashScreen
 import com.messenger.app.ui.subscription.SubscriptionScreen
@@ -80,6 +82,8 @@ fun AppNavHost() {
                 onOpenReports={ nav.navigate("reports") },
                 onOpenVerification={ nav.navigate("verification") },
                 onOpenProfile={ nav.navigate("settings") },
+                onOpenGroupCreate={ nav.navigate("group_create") },
+                onOpenChannelCreate={ nav.navigate("channel_create") },
                 onLogout={ scope.launch{ session.clear(); socket.disconnect(); nav.navigate("auth"){popUpTo("chats"){inclusive=true}} } })
         }
         composable("calls") {
@@ -89,7 +93,7 @@ fun AppNavHost() {
             ContactsScreen(api=api, onOpenChat={ id-> nav.navigate("chat/$id") }, onBack={ nav.popBackStack() })
         }
         composable("settings") {
-            SettingsScreen(api=api, onBack={ nav.popBackStack() }, onProfile={ nav.navigate("profile") }, onLogout={ scope.launch{ session.clear(); socket.disconnect(); nav.navigate("auth"){popUpTo("chats"){inclusive=true}} } }, onAuth={ nav.navigate("auth") })
+            SettingsScreen(api=api, onBack={ nav.popBackStack() }, onProfile={ nav.navigate("profile") }, onSessions={ nav.navigate("sessions") }, onLogout={ scope.launch{ session.clear(); socket.disconnect(); nav.navigate("auth"){popUpTo("chats"){inclusive=true}} } }, onAuth={ nav.navigate("auth") })
         }
         composable("chat/{chatId}", arguments=listOf(navArgument("chatId"){type=NavType.IntType})){ bs->
             val id=bs.arguments!!.getInt("chatId")
@@ -122,6 +126,9 @@ fun AppNavHost() {
             val uid=bs.arguments!!.getInt("userId")
             UserProfileScreen(api=api, userId=uid, onBack={ nav.popBackStack() }, onOpenChat={ cid-> nav.navigate("chat/$cid") }, onCall={ peerId -> scope.launch{ try{ val call=api.createCall(mapOf("calleeId" to peerId, "type" to "voice")); nav.navigate("call/${call.id}/1/false/$peerId")}catch(_:Exception){} } })
         }
+        composable("group_create"){ GroupCreateScreen(api=api, isChannel=false, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }
+        composable("channel_create"){ GroupCreateScreen(api=api, isChannel=true, onBack={ nav.popBackStack() }, onCreated={ id-> nav.navigate("chat/$id"){ popUpTo("chats") } }) }
+        composable("sessions"){ SessionsScreen(api=api, onBack={ nav.popBackStack() }) }
         composable("sfu/{roomId}", arguments=listOf(navArgument("roomId"){type=NavType.IntType})){ bs->
             val rid=bs.arguments!!.getInt("roomId")
             SfuCallScreen(roomId=rid, chatId=rid, api=api, socket=socket, onLeave={ nav.popBackStack() })

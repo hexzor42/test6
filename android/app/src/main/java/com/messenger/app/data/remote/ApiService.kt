@@ -20,6 +20,9 @@ interface ApiService {
     @GET("api/users/search") suspend fun searchUsers(@Query("q") q: String): List<UserDto>
     @GET("api/users/{id}") suspend fun userById(@Path("id") id: Int): UserDto
     @PUT("api/users/me") suspend fun updateMe(@Body body: Map<String, String?>): UserDto
+    @GET("api/users/{id}/photos") suspend fun userPhotos(@Path("id") id: Int): List<Map<String, Any>>
+    @POST("api/users/me/photos") suspend fun addUserPhoto(@Body body: Map<String, String>): Map<String, Any>
+    @DELETE("api/users/me/photos/{photoId}") suspend fun deleteUserPhoto(@Path("photoId") id: Int): Map<String, Any>
 
     @GET("api/chats") suspend fun chats(): List<ChatDto>
     @GET("api/chats/{id}") suspend fun chatDetail(@Path("id") id: Int): ChatDetailDto
@@ -44,6 +47,8 @@ interface ApiService {
     @Multipart @POST("api/upload") suspend fun upload(@Part file: MultipartBody.Part): Map<String, String>
     @POST("api/push/token") suspend fun registerPush(@Body body: Map<String, String>): Map<String, Boolean>
     @HTTP(method = "DELETE", path = "api/push/token", hasBody = true) suspend fun unregisterPush(@Body body: Map<String, String>): Map<String, Boolean>
+    @GET("api/push/tokens") suspend fun pushTokens(): List<Map<String, Any>>
+    @DELETE("api/push/tokens") suspend fun logoutAll(): Map<String, Boolean>
 
     @PUT("api/keys/me") suspend fun uploadPublicKey(@Body body: Map<String, String>): Map<String,Boolean>
     @GET("api/keys/{userId}") suspend fun getPublicKey(@Path("userId") id: Int): Map<String, String?>

@@ -28,7 +28,7 @@ import com.messenger.app.ui.components.BrandMark
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = {}, onLogout: () -> Unit = {}, onAuth: () -> Unit = {}) {
+fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = {}, onSessions: () -> Unit = {}, onLogout: () -> Unit = {}, onAuth: () -> Unit = {}) {
     val ctx = LocalContext.current
     val themeManager = remember { ThemeManager(ctx) }
     val isDark by themeManager.darkFlow.collectAsState(initial = false)
@@ -85,8 +85,8 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
             Spacer(Modifier.height(14.dp))
             Section("Аккаунт") {
                 SettingRow(icon = Icons.Default.Email, title = "Электронная почта", subtitle = "Изменить адрес и способы входа", onClick = onAuth)
-                SettingRow(icon = Icons.Default.PhoneAndroid, title = "Устройства", subtitle = "Сессии и связанные устройства", onClick = {})
-                SettingRow(icon = Icons.Default.Lock, title = "Приватность и безопасность", subtitle = "Шифрование, блокировка, сессии", onClick = {})
+                SettingRow(icon = Icons.Default.PhoneAndroid, title = "Устройства", subtitle = "Сессии и связанные устройства", onClick = onSessions)
+                SettingRow(icon = Icons.Default.Lock, title = "Приватность и безопасность", subtitle = "Шифрование, блокировка, сессии", onClick = onSessions)
             }
             Section("Внешний вид") {
                 SettingToggleRow(title = "Тёмная тема", subtitle = if (isDark) "Включена" else "Комфортно вечером и ночью", checked = isDark, onToggle = { scope.launch { themeManager.setDark(it) } })

@@ -23,9 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +75,10 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     var searchRes by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     val listState = rememberLazyListState()
     var meId by remember { mutableStateOf<Int?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<Int>()) }
+    var showForwardDialog by remember { mutableStateOf(false) }
+    var chatsForForward by remember { mutableStateOf<List<com.messenger.app.data.remote.dto.ChatDto>>(emptyList()) }
     val soundManager = remember { SoundManager(ctx) }
     val recorder = remember { VoiceRecorder(ctx) }
     var isRecording by remember { mutableStateOf(false) }
@@ -190,13 +199,46 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
                 Column {
-                    Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface) }
-                        val title = when {
-                            detail?.type == "direct" -> detail?.members?.firstOrNull { it.id != meId }?.displayName ?: detail?.title ?: "Чат #$chatId"
-                            else -> detail?.title ?: "Чат #$chatId"
+                    if (selectionMode) {
+                        Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { selectionMode=false; selectedIds=setOf() }, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.Close, null, tint = MaterialTheme.colorScheme.onSurface) }
+                            Text("${selectedIds.size}", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                            val clipboard = LocalClipboardManager.current
+                            val scopeCopy = rememberCoroutineScope()
+                            IconButton(onClick = {
+                                val text = messages.filter{ it.id in selectedIds }.mapNotNull{ it.text }.joinToString("\n")
+                                if (text.isNotBlank()) clipboard.setText(AnnotatedString(text))
+                                selectionMode=false; selectedIds=setOf()
+                            }) { Icon(Icons.Default.ContentCopy, null, tint = MaterialTheme.colorScheme.onSurface) }
+                            IconButton(onClick = {
+                                scopeCopy.launch { try { chatsForForward = api.chats() } catch(_:Exception){} }
+                                showForwardDialog = true
+                            }) { Icon(Icons.Default.Forward, null, tint = MaterialTheme.colorScheme.onSurface) }
+                            IconButton(onClick = {
+                                scopeCopy.launch {
+                                    for (id in selectedIds) {
+                                        val m = messages.firstOrNull{ it.id==id}
+                                        if (m!=null && m.senderId==meId) try{ api.deleteMessage(id) } catch(_:Exception){}
+                                    }
+                                    messages = messages.map{ if(it.id in selectedIds && it.senderId==meId) it.copy(deleted=true,text=null,fileUrl=null) else it }
+                                    selectionMode=false; selectedIds=setOf()
+                                }
+                            }) { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) }
+                            IconButton(onClick = {
+                                scopeCopy.launch {
+                                    for (id in selectedIds) try{ api.pinMessage(id) } catch(_:Exception){}
+                                    selectionMode=false; selectedIds=setOf()
+                                }
+                            }) { Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.onSurface) }
                         }
-                        val avatarUrl = detail?.members?.firstOrNull { it.id != meId }?.avatarUrl ?: detail?.avatarUrl
+                    } else {
+                        Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) { Icon(Icons.Default.ArrowBack, null, tint = MaterialTheme.colorScheme.onSurface) }
+                            val title = when {
+                                detail?.type == "direct" -> detail?.members?.firstOrNull { it.id != meId }?.displayName ?: detail?.title ?: "Чат #$chatId"
+                                else -> detail?.title ?: "Чат #$chatId"
+                            }
+                            val avatarUrl = detail?.members?.firstOrNull { it.id != meId }?.avatarUrl ?: detail?.avatarUrl
                         val peerId = detail?.members?.firstOrNull { it.id != meId }?.id
                         Row(Modifier.weight(1f).clickable(enabled = peerId != null) { peerId?.let { onOpenUser(it) } }, verticalAlignment = Alignment.CenterVertically) {
                             CaduceiAvatar(url = avatarUrl?.let { ApiFactory.fileUrl(it) }, fallback = title.take(1).uppercase(), size = 40.dp, showOnline = detail?.members?.firstOrNull { it.id != meId }?.online == true)
@@ -221,6 +263,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                             if (peer != null) onCall(chatId, peer, true)
                         }) { Icon(Icons.Default.Videocam, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         IconButton(onClick = { searchMode = !searchMode }) { Icon(Icons.Default.MoreVert, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
                     }
                     // pinned
                     detail?.pinnedMessageIds?.firstOrNull()?.let { pid ->
@@ -363,16 +406,44 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     val isMine = msg.senderId == meId
                     val isRead = if (isMine) detail?.members?.filter { it.id != meId }?.any { (it.lastReadAt ?: 0L) >= msg.id } ?: false else false
                     val replied = messages.firstOrNull { it.id == msg.replyTo }
-                    MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied,
-                        onReply = { replyTo = msg },
-                        onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
-                        onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
-                        onDelete = { scope.launch { try { if (isMine) api.deleteMessage(msg.id); messages = messages.map{ if(it.id==msg.id) it.copy(deleted=true,text=null,fileUrl=null) else it } } catch(_:Exception){} } },
-                        onForward = { scope.launch { try { /* p6 forward TODO: pick chat */ } catch(_:Exception){} } },
-                        onPin = { scope.launch { try { api.pinMessage(msg.id) } catch(_:Exception){} } },
-                        onImageClick = { url -> selectedImageUrl = url },
-                        onReplyClick = { targetId -> scope.launch { val idx = messages.indexOfFirst { it.id == targetId }; if (idx >= 0) listState.animateScrollToItem(idx) } }
-                    )
+                    val isSelected = msg.id in selectedIds
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+                        if (selectionMode) {
+                            selectedIds = if (isSelected) selectedIds - msg.id else selectedIds + msg.id
+                            if (selectedIds.isEmpty()) selectionMode = false
+                        }
+                    }) {
+                        if (selectionMode) {
+                            Checkbox(checked = isSelected, onCheckedChange = { sel ->
+                                selectedIds = if (sel) selectedIds + msg.id else selectedIds - msg.id
+                                if (selectedIds.isEmpty()) selectionMode = false
+                            })
+                        }
+                        Box(Modifier.weight(1f).pointerInput(msg.id) {
+                                var dragX = 0f
+                                detectHorizontalDragGestures(
+                                    onDragEnd = {
+                                        if (dragX > 80) replyTo = msg
+                                        dragX = 0f
+                                    },
+                                    onHorizontalDrag = { _, dragAmount ->
+                                        dragX += dragAmount
+                                    }
+                                )
+                            }) {
+                            MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied, isSelected = isSelected,
+                                onReply = { if (selectionMode) { selectedIds = if (isSelected) selectedIds - msg.id else selectedIds + msg.id } else replyTo = msg },
+                                onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
+                                onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
+                                onDelete = { scope.launch { try { if (isMine) api.deleteMessage(msg.id); messages = messages.map{ if(it.id==msg.id) it.copy(deleted=true,text=null,fileUrl=null) else it } } catch(_:Exception){} } },
+                                onLongSelect = { selectionMode = true; selectedIds = selectedIds + msg.id },
+                                onForward = { scope.launch { showForwardDialog = true; try{ chatsForForward = api.chats() } catch(_:Exception){} } },
+                                onPin = { scope.launch { try { api.pinMessage(msg.id) } catch(_:Exception){} } },
+                                onImageClick = { url -> selectedImageUrl = url },
+                                onReplyClick = { targetId -> scope.launch { val idx = messages.indexOfFirst { it.id == targetId }; if (idx >= 0) listState.animateScrollToItem(idx) } }
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(7.dp))
                 }
                 // pending offline п.3
@@ -398,6 +469,32 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 }
             }) { Text("Сохранить") } },
             dismissButton = { TextButton(onClick = { showEditSheet = null }) { Text("Отмена") } }
+        )
+    }
+    // forward picker п.6
+    if (showForwardDialog) {
+        AlertDialog(onDismissRequest = { showForwardDialog = false }, title = { Text("Куда переслать") },
+            text = {
+                if (chatsForForward.isEmpty()) Text("Нет чатов")
+                else androidx.compose.foundation.lazy.LazyColumn {
+                    items(chatsForForward, key={it.id}) { c ->
+                        androidx.compose.material3.ListItem(
+                            headlineContent = { Text(c.title ?: "Чат #${c.id}", maxLines=1) },
+                            supportingContent = { Text((c.lastText ?: "").take(30), maxLines=1, fontSize=11.sp) },
+                            modifier = Modifier.clickable {
+                                scope.launch {
+                                    for (id in selectedIds.ifEmpty{ setOf(messages.firstOrNull()?.id ?: 0) }) {
+                                        val m = messages.firstOrNull{ it.id==id } ?: continue
+                                        try { api.forwardMessage(m.id, mapOf("targetChatId" to c.id)) } catch(_:Exception){}
+                                    }
+                                    showForwardDialog=false; selectionMode=false; selectedIds=setOf()
+                                }
+                            }
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick={ showForwardDialog=false }){ Text("Отмена") } }
         )
     }
     // галерея + камера bottom sheet
@@ -447,7 +544,7 @@ private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, repliedMsg: MessageDto? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
+private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, isSelected:Boolean=false, repliedMsg: MessageDto? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onLongSelect:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
     var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
         if (msg.replyTo != null) {
@@ -465,9 +562,9 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
         }
         Surface(
             shape = RoundedCornerShape(17.dp).let { if (isMine) RoundedCornerShape(17.dp, 17.dp, 5.dp, 17.dp) else RoundedCornerShape(17.dp, 17.dp, 17.dp, 5.dp) },
-            color = if (isMine) Color(0xFFEAE4F2) else Color.White,
+            color = if (isSelected) Color(0xFFD6CBF0) else if (isMine) Color(0xFFEAE4F2) else Color.White,
             shadowElevation = 1.dp,
-            modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = { onReply() }, onLongClick = { showMenu = true })
+            modifier = Modifier.widthIn(max = 320.dp).combinedClickable(onClick = { onReply() }, onLongClick = { if (isSelected) onReply() else onLongSelect() })
         ) {
             Column(Modifier.padding(10.dp)) {
                 val isImageType = msg.type == "image" || msg.fileUrl?.lowercase()?.let { it.endsWith(".jpg") || it.endsWith(".jpeg") || it.endsWith(".png") || it.endsWith(".webp") || it.endsWith(".gif") } == true

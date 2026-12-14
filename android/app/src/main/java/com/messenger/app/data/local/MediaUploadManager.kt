@@ -44,8 +44,9 @@ class MediaUploadManager(private val context: Context, private val tokenProvider
             .addHeader("Authorization", "Bearer ${token ?: ""}")
             .post(reqBody).build()
 
+        currentCall = client.newCall(req)
         return try {
-            val resp = client.newCall(req).execute()
+            val resp = currentCall!!.execute()
             if (!resp.isSuccessful) throw IOException("upload ${resp.code}")
             val body = resp.body?.string() ?: throw IOException("empty")
             // ожидаем {"url":"/uploads/xxx"}
@@ -59,7 +60,11 @@ class MediaUploadManager(private val context: Context, private val tokenProvider
         }
     }
 
-    fun cancel() { _state.value = _state.value.copy(status="canceled") }
+    private var currentCall: Call? = null
+    fun cancel() {
+        try { currentCall?.cancel() } catch(_:Exception){}
+        _state.value = _state.value.copy(status="canceled")
+    }
 
 }
 

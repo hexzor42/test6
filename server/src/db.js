@@ -325,7 +325,7 @@ const insertUser = db.prepare('INSERT INTO users (username, display_name, email,
 const userByUsername = db.prepare('SELECT * FROM users WHERE username = ?');
 const userByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
 const userById = db.prepare('SELECT * FROM users WHERE id = ?');
-const updateProfile = db.prepare('UPDATE users SET display_name = ?, avatar_url = ?, last_name = ?, middle_name = ?, bio = ?, url = ? WHERE id = ?');
+const updateProfile = db.prepare('UPDATE users SET display_name = ?, avatar_url = ?, last_name = ?, middle_name = ?, bio = ?, url = ?, username = ? WHERE id = ?');
 const updatePublicKey = db.prepare('UPDATE users SET public_key = ? WHERE id = ?');
 const updateLastSeen = db.prepare('UPDATE users SET last_seen = ? WHERE id = ?');
 const searchUsers = db.prepare(`
@@ -721,6 +721,20 @@ const deleteExpiredOtp = db.prepare('DELETE FROM otp_codes WHERE expires_at < ?'
 const clearOtpForEmail = db.prepare('DELETE FROM otp_codes WHERE email = ? AND used = 0');
 setInterval(() => { try { deleteExpiredOtp.run(now()); } catch {} }, 5 * 60 * 1000);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS user_photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file_url TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+`);
+
+const insertUserPhoto = db.prepare('INSERT INTO user_photos (user_id, file_url, created_at) VALUES (?, ?, ?)');
+const photosByUser = db.prepare('SELECT * FROM user_photos WHERE user_id = ? ORDER BY created_at DESC');
+const photoById = db.prepare('SELECT * FROM user_photos WHERE id = ?');
+const deleteUserPhoto = db.prepare('DELETE FROM user_photos WHERE id = ? AND user_id = ?');
+
 const upsertPushToken = db.prepare('INSERT OR IGNORE INTO push_tokens (user_id, token, created_at) VALUES (?, ?, ?)');
 const tokensForChat = db.prepare(`SELECT pt.token FROM push_tokens pt WHERE pt.user_id IN (SELECT user_id FROM chat_members WHERE chat_id = ? AND user_id != ?)`);
 const deletePushToken = db.prepare('DELETE FROM push_tokens WHERE token = ?');
@@ -744,6 +758,7 @@ module.exports = {
   userByEmail,
   allSubscriptionPlans, subscriptionPlanById, subscriptionPlanByCode, insertSubscription, subscriptionById, subscriptionsForUser, activeSubscriptionForUser, updateSubscriptionStatus, updateSubscriptionPayUrl, insertSubscriptionPayment, subscriptionPayments,
   upsertChatKey, chatKeyForUser, chatKeysForChat,
+  insertUserPhoto, photosByUser, photoById, deleteUserPhoto,
   upsertPushToken, tokensForChat, deletePushToken,
   // reports & verification
   insertReport, reportById, reportsAll, reportsByReporter, reportsPending, updateReportStatus, reportsCountPending,

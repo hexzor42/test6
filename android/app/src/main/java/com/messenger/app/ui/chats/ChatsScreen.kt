@@ -2,8 +2,10 @@ package com.messenger.app.ui.chats
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -51,6 +53,8 @@ fun ChatsScreen(
     onOpenReports: () -> Unit = {},
     onOpenVerification: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onOpenGroupCreate: () -> Unit = {},
+    onOpenChannelCreate: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     var chats by remember { mutableStateOf<List<ChatDto>>(emptyList()) }
@@ -126,13 +130,21 @@ fun ChatsScreen(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showSearchDialog = true },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(19.dp),
-                modifier = Modifier.size(54.dp)
-            ) { Icon(Icons.Default.Add, null) }
+            var fabMenu by remember { mutableStateOf(false) }
+            Box {
+                FloatingActionButton(
+                    onClick = { fabMenu = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(19.dp),
+                    modifier = Modifier.size(54.dp)
+                ) { Icon(Icons.Default.Add, null) }
+                DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
+                    DropdownMenuItem(text = { Text("Новый чат") }, onClick = { fabMenu = false; showSearchDialog = true })
+                    DropdownMenuItem(text = { Text("Новая группа") }, onClick = { fabMenu = false; onOpenGroupCreate() })
+                    DropdownMenuItem(text = { Text("Новый канал") }, onClick = { fabMenu = false; onOpenChannelCreate() })
+                }
+            }
         },
         bottomBar = {
             Column {
@@ -181,7 +193,20 @@ fun ChatsScreen(
                     }
                     else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
                         items(filtered, key = { it.id }) { chat ->
-                            ChatRowCaducei(chat = chat, isPinned = chat.id in pinnedIds, onClick = { onOpenChat(chat.id) })
+                            val isPinned = chat.id in pinnedIds
+                            ChatRowCaducei(
+                                chat = chat,
+                                isPinned = isPinned,
+                                onClick = { onOpenChat(chat.id) },
+                                onTogglePin = {
+                                    pinnedIds = if (isPinned) pinnedIds - chat.id else {
+                                        if (pinnedIds.size >= 5) {
+                                            // максимум 5 закреплённых — показываем, но не даём
+                                            pinnedIds
+                                        } else pinnedIds + chat.id
+                                    }
+                                }
+                            )
                             Divider(color = Color(0xFFF2F0F3), thickness = 1.dp, modifier = Modifier.padding(start = 68.dp))
                         }
                     }
@@ -230,9 +255,10 @@ fun ChatsScreen(
 }
 
 @Composable
-private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit) {
+private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit, onTogglePin: () -> Unit) {
+    var showMenu by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).padding(8.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = { showMenu = true }).padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(14.dp)).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box {
@@ -270,6 +296,12 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit
                 } else if (isPinned) {
                     Text("⌖", fontSize = 12.sp, color = Color(0xFF9F9AA5))
                 }
+            }
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(text = { Text(if (isPinned) "Открепить" else "Закрепить") }, onClick = { showMenu = false; onTogglePin() })
+            if (!isPinned) {
+                DropdownMenuItem(text = { Text("Закреплено: ${if (isPinned) 1 else 0}/5", color = Color(0xFF99929F)) }, onClick = {})
             }
         }
     }

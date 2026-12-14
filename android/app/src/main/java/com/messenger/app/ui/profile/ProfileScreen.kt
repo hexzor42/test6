@@ -40,6 +40,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var me by remember { mutableStateOf<UserDto?>(null) }
     var displayName by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var middleName by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
@@ -55,6 +56,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             val u = api.me()
             me = u
             displayName = u.displayName
+            username = u.username
             lastName = u.lastName ?: ""
             middleName = u.middleName ?: ""
             bio = u.bio ?: ""
@@ -63,6 +65,16 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
         } catch (_: Exception) {} finally { loading = false }
     }
     LaunchedEffect(Unit) { load() }
+
+    var photos by remember { mutableStateOf<List<String>>(emptyList()) }
+    var viewerIndex by remember { mutableStateOf<Int?>(null) }
+    suspend fun loadPhotos(uid: Int) {
+        try {
+            val list = api.userPhotos(uid)
+            photos = list.mapNotNull { it["file_url"] as? String ?: it["fileUrl"] as? String }
+        } catch(_:Exception) {}
+    }
+    LaunchedEffect(me?.id) { me?.id?.let { loadPhotos(it) } }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -74,9 +86,34 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                 val res = api.upload(part)
                 val newUrl = res["url"]!!
                 saving = true
+                try { api.addUserPhoto(mapOf("fileUrl" to newUrl)) } catch(_:Exception){}
+                // keep avatar as latest
                 api.updateMe(mapOf("avatarUrl" to newUrl))
-                avatarUrl = newUrl; me = api.me(); msg = "Аватар обновлён ✓"
+                avatarUrl = newUrl; me = api.me(); msg = "Фото добавлено ✓"
+                me?.id?.let { loadPhotos(it) }
             } catch (e: Exception) { msg = "Ошибка загрузки: ${e.message}" } finally { saving = false }
+        }
+    }
+    val pickMultiple = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri>? ->
+        if (uris.isNullOrEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            saving = true
+            for (uri in uris.take(10)) {
+                try {
+                    val bytes = ctx.contentResolver.openInputStream(uri)?.readBytes() ?: continue
+                    val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
+                    val part = MultipartBody.Part.createFormData("file", "avatar_${System.currentTimeMillis()}.jpg", bytes.toRequestBody(mime.toMediaTypeOrNull()))
+                    val res = api.upload(part)
+                    val newUrl = res["url"]!!
+                    try { api.addUserPhoto(mapOf("fileUrl" to newUrl)) } catch(_:Exception){}
+                    avatarUrl = newUrl
+                } catch(_:Exception){}
+            }
+            try { api.updateMe(mapOf("avatarUrl" to avatarUrl!!)) } catch(_:Exception){}
+            me = try{ api.me()}catch(_:Exception){me}
+            me?.id?.let { loadPhotos(it) }
+            msg = "Фото добавлены ✓"
+            saving = false
         }
     }
 
@@ -99,7 +136,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(12.dp))
-            Box(contentAlignment = Alignment.BottomEnd, modifier = Modifier.size(132.dp).clickable { pickImage.launch("image/*") }) {
+            Box(contentAlignment = Alignment.BottomEnd, modifier = Modifier.size(132.dp).clickable { if (photos.isNotEmpty()) viewerIndex = 0 else pickImage.launch("image/*") }) {
                 if (avatarUrl != null) {
                     AsyncImage(model = ApiFactory.fileUrl(avatarUrl), contentDescription = null, modifier = Modifier.size(132.dp).clip(CircleShape).background(Color(0xFFF0EEF2)))
                 } else {
@@ -112,6 +149,38 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) { Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
                 }
             }
+            if (photos.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Фото профиля — ${photos.size}", fontSize = 11.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    items(photos.size) { idx ->
+                        val url = photos[idx]
+                        Box(modifier = Modifier.size(84.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF0EEF2)).clickable { viewerIndex = idx }) {
+                            AsyncImage(model = ApiFactory.fileUrl(url), contentDescription = null, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                    item {
+                        Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFFF1EDF6), modifier = Modifier.size(84.dp).clickable { pickMultiple.launch("image/*") }) {
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.Add, null, tint = Color(0xFF7561A8))
+                                Text("+10", fontSize = 11.sp, color = Color(0xFF7561A8))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickImage.launch("image/*") }, shape = RoundedCornerShape(12.dp)) { Text("Добавить 1", fontSize=12.sp) }
+                    OutlinedButton(onClick = { pickMultiple.launch("image/*") }, shape = RoundedCornerShape(12.dp)) { Text("Добавить до 10", fontSize=12.sp) }
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickImage.launch("image/*") }, shape = RoundedCornerShape(12.dp)) { Text("Добавить фото", fontSize=12.sp) }
+                    OutlinedButton(onClick = { pickMultiple.launch("image/*") }, shape = RoundedCornerShape(12.dp)) { Text("Несколько", fontSize=12.sp) }
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Text(me?.displayName ?: displayName.ifBlank { "Загрузка..." }, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("@${me?.username ?: ""}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
@@ -121,6 +190,8 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(28.dp))
             OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = username, onValueChange = { username = it.lowercase().replace(Regex("[^a-z0-9_@]"), "") }, label = { Text("Имя пользователя") }, prefix = { Text("@") }, supportingText = { Text("3-24 символов a-z 0-9 _ — по нему тебя найдут в поиске", fontSize = 10.sp) }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(value = lastName, onValueChange = { lastName = it }, label = { Text("Фамилия") }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
             Spacer(Modifier.height(12.dp))
@@ -135,7 +206,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                     scope.launch {
                         saving = true; msg = null
                         try {
-                            api.updateMe(mapOf("displayName" to displayName, "lastName" to lastName, "middleName" to middleName, "bio" to bio, "url" to url, "avatarUrl" to avatarUrl))
+                            api.updateMe(mapOf("displayName" to displayName, "username" to username.lowercase().replace("@",""), "lastName" to lastName, "middleName" to middleName, "bio" to bio, "url" to url, "avatarUrl" to avatarUrl))
                             me = api.me(); msg = "Сохранено ✓"
                         } catch (e: Exception) { msg = "Ошибка: ${e.message}" } finally { saving = false }
                     }
@@ -151,6 +222,27 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             if (msg != null) { Spacer(Modifier.height(12.dp)); Text(msg!!, color = if (msg!!.contains("✓")) Color(0xFF6D917D) else Color(0xFFB96467), fontSize = 13.sp) }
             Spacer(Modifier.height(12.dp))
             Text("Нажми на аватар, чтобы выбрать фото. Фамилия/отчество/о себе и ссылка видны всем пользователям.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+    }
+    // фото viewer с листалкой
+    if (viewerIndex != null) {
+        val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = viewerIndex!!, pageCount = { photos.size })
+        androidx.compose.ui.window.Dialog(onDismissRequest = { viewerIndex = null }) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(0.9f)), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.pager.HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                    AsyncImage(model = ApiFactory.fileUrl(photos[page]), contentDescription = null, modifier = Modifier.fillMaxWidth().padding(16.dp))
+                }
+                Row(Modifier.align(Alignment.TopCenter).padding(top=24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${pagerState.currentPage + 1}/${photos.size}", color = Color.White, fontSize = 12.sp)
+                    Spacer(Modifier.width(12.dp))
+                    TextButton(onClick = { viewerIndex = null }) { Text("Закрыть", color = Color.White) }
+                }
+                Row(Modifier.align(Alignment.BottomCenter).padding(bottom=24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    photos.indices.forEach { i ->
+                        Box(Modifier.size(if (i == pagerState.currentPage) 8.dp else 6.dp).clip(CircleShape).background(if (i == pagerState.currentPage) Color.White else Color.White.copy(0.4f)))
+                    }
+                }
+            }
         }
     }
 }
