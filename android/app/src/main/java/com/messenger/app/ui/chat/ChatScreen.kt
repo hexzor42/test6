@@ -64,7 +64,7 @@ import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: CryptoManager, session: com.messenger.app.data.local.SessionManager? = null, onBack: () -> Unit, onCall: (Int, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenUser: (Int) -> Unit = {}) {
+fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: CryptoManager, session: com.messenger.app.data.local.SessionManager? = null, onBack: () -> Unit, onCall: (Int, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenUser: (Int) -> Unit = {}, onOpenInfo: (Int) -> Unit = {}) {
     val ctx = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -508,9 +508,9 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                                     val url = uploadManager.uploadFile(uri) ?: continue
                                     val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
                                     val type = when { mime.startsWith("image") -> "image"; mime.startsWith("video") -> "video"; else -> "file" }
-                                    var enc=false; var txt:String? = attachCaption.takeIf{it.isNotBlank()} ?: rawSend.takeIf{it.isNotEmpty()}
-                                    if (txt!=null && detail?.isEncrypted==true) { val k=crypto.getChatKey(chatId) ?: try{ ensureChatKey(api,crypto,chatId,detail!!)}catch(_:Exception){null}; if(k!=null) try{txt=crypto.aesEncrypt(txt,k); enc=true}catch(_:Exception){} }
-                                    try{ socket.sendMessage(chatId, text=txt, type=type, fileUrl=url, isEncrypted=enc) }catch(_:Exception){ offlineQueue.enqueue(chatId, text=txt, type=type, fileUrl=url, isEncrypted=enc)}
+                                    var enc=false; var txtLocal:String? = attachCaption.takeIf{it.isNotBlank()} ?: rawSend.takeIf{it.isNotEmpty()}
+                                    if (txtLocal!=null && detail?.isEncrypted==true) { val k=crypto.getChatKey(chatId) ?: try{ ensureChatKey(api,crypto,chatId,detail!!)}catch(_:Exception){null}; if(k!=null) try{txtLocal=crypto.aesEncrypt(txtLocal,k); enc=true}catch(_:Exception){} }
+                                    try{ socket.sendMessage(chatId, text=txtLocal, type=type, fileUrl=url, isEncrypted=enc) }catch(_:Exception){ offlineQueue.enqueue(chatId, text=txtLocal, type=type, fileUrl=url, isEncrypted=enc)}
                                 }
                                 pendingFiles=emptyList(); attachCaption=""; input=""; uploadManager.reset()
                             } else {
@@ -621,7 +621,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                             }
                             val senderName = if (!isMine && (detail?.type=="group" || detail?.type=="channel")) detail?.members?.firstOrNull{ it.id==msg.senderId }?.displayName else null
                             MessageBubbleCaducei(msg = msg, isMine = isMine, isPending = false, isRead = isRead, repliedMsg = replied, isSelected = isSelected, senderName = senderName,
-                                highlight = if (searchMode && searchQ.length>=2 && msg.id == searchRes.getOrNull(searchIdx)?.id) searchQ else null,
+                                highlight = if (searchMode && searchQ.length>=2 && msg.id == searchRes.getOrNull(searchIdx)?.id) searchQ else null, fontScale = fontScale,
                                 onReply = { if (selectionMode) { selectedIds = if (isSelected) selectedIds - msg.id else selectedIds + msg.id } else replyTo = msg },
                                 onReact = { emoji -> scope.launch { try { api.react(msg.id, mapOf("emoji" to emoji)) } catch (_: Exception) {} } },
                                 onEdit = { showEditSheet = msg; editText = msg.text ?: "" },
@@ -795,7 +795,7 @@ private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, isSelected:Boolean=false, repliedMsg: MessageDto? = null, senderName: String? = null, highlight: String? = null, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onLongSelect:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
+private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boolean=false, isRead:Boolean=false, isSelected:Boolean=false, repliedMsg: MessageDto? = null, senderName: String? = null, highlight: String? = null, fontScale: Float = 1f, onReply: () -> Unit, onReact: (String) -> Unit, onEdit:()->Unit={}, onDelete:()->Unit={}, onLongSelect:()->Unit={}, onForward:()->Unit={}, onPin:()->Unit={}, onImageClick:(String)->Unit={}, onReplyClick:(Int)->Unit={}) {
     var showMenu by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = if (isMine) Alignment.End else Alignment.Start) {
         if (msg.replyTo != null) {

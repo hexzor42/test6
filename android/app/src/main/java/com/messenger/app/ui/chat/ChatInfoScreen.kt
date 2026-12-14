@@ -107,9 +107,9 @@ fun ChatInfoScreen(chatId: Int, api: ApiService, onBack: ()->Unit, onOpenUser:(I
                     // quick stats
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatChip(label="Сообщений", value = messages.size.toString())
-                            StatChip(label="Медиа", value = mediaMsgs.size.toString())
-                            StatChip(label="Файлов", value = messages.count{ it.type=="file" }.toString())
+                            StatChip(label="Сообщений", value = messages.size.toString(), modifier=Modifier.weight(1f))
+                            StatChip(label="Медиа", value = mediaMsgs.size.toString(), modifier=Modifier.weight(1f))
+                            StatChip(label="Файлов", value = messages.count{ it.type=="file" }.toString(), modifier=Modifier.weight(1f))
                         }
                     }
                     items(d.members, key={it.id}) { m ->
@@ -199,8 +199,8 @@ fun ChatInfoScreen(chatId: Int, api: ApiService, onBack: ()->Unit, onOpenUser:(I
 }
 
 @Composable
-private fun StatChip(label:String, value:String){
-    Surface(shape=RoundedCornerShape(12.dp), color=Color(0xFFF1EDF6), modifier=Modifier.weight(1f)) {
+private fun StatChip(label:String, value:String, modifier: Modifier = Modifier){
+    Surface(shape=RoundedCornerShape(12.dp), color=Color(0xFFF1EDF6), modifier=modifier) {
         Column(Modifier.padding(10.dp), horizontalAlignment=Alignment.CenterHorizontally){
             Text(value, fontWeight=FontWeight.ExtraBold, fontSize=16.sp, color=Color(0xFF7561A8))
             Text(label, fontSize=10.sp, color=Color(0xFF9B96A0), fontWeight=FontWeight.Medium)
