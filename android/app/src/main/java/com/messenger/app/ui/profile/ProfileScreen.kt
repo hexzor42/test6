@@ -153,7 +153,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Фото профиля — ${photos.size}", fontSize = 12.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Medium, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+                Text("Фото профиля — ${photos.size}", fontSize = 12.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     items(photos.size) { idx ->

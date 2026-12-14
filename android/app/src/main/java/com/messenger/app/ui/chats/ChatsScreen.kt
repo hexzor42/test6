@@ -66,12 +66,11 @@ fun ChatsScreen(
     var searchQ by remember { mutableStateOf("") }
     var searchResults by remember { mutableStateOf(emptyList<com.messenger.app.data.remote.dto.UserDto>()) }
     var stories by remember { mutableStateOf<List<StoryFeedDto>>(emptyList()) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     val pinnedManager = remember(ctx) { PinnedChatsManager(ctx) }
     val pinnedIds by pinnedManager.pinnedFlow.collectAsState(initial = emptySet())
-
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     suspend fun refresh() {
         try { chats = api.chats() } catch (_: Exception) {} finally { loading = false }
         try { stories = api.storiesFeed() } catch (_: Exception) {}
