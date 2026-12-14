@@ -91,7 +91,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
             }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Фото — ${photos.size}", fontSize = 11.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Bold)
+                Text("Фото — ${photos.size}", fontSize = 12.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Medium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(photos.size) { idx ->
@@ -106,7 +106,7 @@ fun UserProfileScreen(api: ApiService, userId: Int, onBack: () -> Unit, onOpenCh
                 Text("Нажми на аватар чтобы открыть", fontSize = 11.sp, color = Color(0xFF9B96A0))
             }
             Spacer(Modifier.height(14.dp))
-            Text(u.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            Text(u.displayName, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             if (!u.lastName.isNullOrBlank() || !u.middleName.isNullOrBlank()) {
                 Text(listOfNotNull(u.lastName, u.middleName).joinToString(" "), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -190,7 +190,7 @@ private fun InfoCard(title: String, content: String) {
         Column(Modifier.padding(16.dp)) {
             Text(title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF948E9A))
             Spacer(Modifier.height(6.dp))
-            Text(content, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 18.sp)
+            Text(content, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, lineHeight = 19.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

@@ -5,6 +5,7 @@ import android.provider.OpenableColumns
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import com.messenger.app.BuildConfig
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -39,9 +40,10 @@ class MediaUploadManager(private val context: Context, private val tokenProvider
         val reqBody = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("file", fileName, progressBody)
             .build()
+        val base = BuildConfig.API_BASE_URL.trimEnd('/')
         val req = Request.Builder()
-            .url("https://api.caducei.ru/api/upload")
-            .addHeader("Authorization", "Bearer ${token ?: ""}")
+            .url("$base/api/upload")
+            .apply { if (!token.isNullOrBlank()) addHeader("Authorization", "Bearer $token") }
             .post(reqBody).build()
 
         currentCall = client.newCall(req)

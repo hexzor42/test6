@@ -97,7 +97,7 @@ fun AppNavHost() {
         }
         composable("chat/{chatId}", arguments=listOf(navArgument("chatId"){type=NavType.IntType})){ bs->
             val id=bs.arguments!!.getInt("chatId")
-            ChatScreen(chatId=id, api=api, socket=socket, crypto=crypto,
+            ChatScreen(chatId=id, api=api, socket=socket, crypto=crypto, session=session,
                 onBack={ nav.navigate("chats"){ popUpTo("chats"){ inclusive=false }; launchSingleTop=true } },
                 onOpenUser={ uid -> nav.navigate("user/$uid") },
                 onCall={ chatId, peerId, isVideo ->

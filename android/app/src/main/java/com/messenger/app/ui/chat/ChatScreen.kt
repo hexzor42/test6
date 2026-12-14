@@ -60,13 +60,15 @@ import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: CryptoManager, onBack: () -> Unit, onCall: (Int, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenUser: (Int) -> Unit = {}) {
+fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: CryptoManager, session: com.messenger.app.data.local.SessionManager? = null, onBack: () -> Unit, onCall: (Int, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenUser: (Int) -> Unit = {}) {
     val ctx = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     var messages by remember { mutableStateOf<List<MessageDto>>(emptyList()) }
     var detail by remember { mutableStateOf<com.messenger.app.data.remote.dto.ChatDetailDto?>(null) }
+    var showMembersSheet by remember { mutableStateOf(false) }
+    var memberActionMsg by remember { mutableStateOf<String?>(null) }
     var input by remember { mutableStateOf("") }
     var replyTo by remember { mutableStateOf<MessageDto?>(null) }
     var typingUser by remember { mutableStateOf<Int?>(null) }
@@ -88,7 +90,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     val draftManager = remember { DraftManager(ctx) }
     val offlineQueue = remember { OfflineQueueManager(ctx, api, socket) }
     var pendingList by remember { mutableStateOf<List<PendingMessage>>(emptyList()) }
-    val uploadManager = remember { MediaUploadManager(ctx) { try { api.me().let{ null } } catch(_:Exception){null}; null } } // token via interceptor, stub
+    val uploadManager = remember { MediaUploadManager(ctx) { try { session?.token() } catch(_:Exception){ null } } }
     val uploadState by uploadManager.state.collectAsState()
     var showEditSheet by remember { mutableStateOf<MessageDto?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -146,6 +148,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     var showAttachSheet by remember { mutableStateOf(false) }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    fun refreshDetail() { scope.launch { try { detail = api.chatDetail(chatId) } catch(_:Exception){} } }
 
     fun handlePickedUri(uri: Uri) {
         scope.launch {
@@ -240,17 +244,17 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                             }
                             val avatarUrl = detail?.members?.firstOrNull { it.id != meId }?.avatarUrl ?: detail?.avatarUrl
                         val peerId = detail?.members?.firstOrNull { it.id != meId }?.id
-                        Row(Modifier.weight(1f).clickable(enabled = peerId != null) { peerId?.let { onOpenUser(it) } }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable { if (detail?.type == "group" || detail?.type == "channel") showMembersSheet = true else peerId?.let { onOpenUser(it) } }, verticalAlignment = Alignment.CenterVertically) {
                             CaduceiAvatar(url = avatarUrl?.let { ApiFactory.fileUrl(it) }, fallback = title.take(1).uppercase(), size = 40.dp, showOnline = detail?.members?.firstOrNull { it.id != meId }?.online == true)
                             Spacer(Modifier.width(9.dp))
                             Column(Modifier.weight(1f)) {
-                            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(title, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
                                 when {
                                     typingUser != null -> "печатает..."
                                     detail?.type == "direct" -> if (detail?.members?.firstOrNull { it.id != meId }?.online == true) "в сети" else "был(а) недавно"
                                     else -> "${detail?.members?.size ?: 0} участников"
-                                }, fontSize = 10.sp, color = if (typingUser != null) CaduceiColors.Success else MaterialTheme.colorScheme.onSurfaceVariant
+                                }, fontSize = 11.5.sp, color = if (typingUser != null) CaduceiColors.Success else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium
                             )
                             }
                         }
@@ -272,8 +276,8 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                             Box(modifier = Modifier.width(2.dp).height(36.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Закреплённое сообщение", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                Text(pinnedMsg?.text ?: "Сообщение", color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Закреплённое сообщение", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(pinnedMsg?.text ?: "Сообщение", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             Icon(Icons.Default.PushPin, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
@@ -298,7 +302,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                     Row(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(modifier = Modifier.width(3.dp).height(24.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
                         Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) { Text("Ответ", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary); Text(replyTo?.text ?: "Сообщение", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp) }
+                        Column(Modifier.weight(1f)) { Text("Ответ", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold); Text(replyTo?.text ?: "Сообщение", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                         IconButton(onClick = { replyTo = null }) { Icon(Icons.Default.Close, null, modifier = Modifier.size(16.dp)) }
                     }
                 }
@@ -351,7 +355,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
                 Row(modifier = Modifier.fillMaxWidth().padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showAttachSheet = true }) { Icon(Icons.Default.AttachFile, null, tint = Color(0xFF837C89)) }
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 11.dp, vertical = 8.dp)) {
-                        OutlinedTextField(value = input, onValueChange = { input = it; if (it.isNotEmpty()) scope.launch { socket.sendTyping(chatId, true) } else scope.launch { socket.sendTyping(chatId, false) } }, placeholder = { Text("Сообщение…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f)) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary), singleLine = false)
+                        OutlinedTextField(value = input, onValueChange = { input = it; if (it.isNotEmpty()) scope.launch { socket.sendTyping(chatId, true) } else scope.launch { socket.sendTyping(chatId, false) } }, placeholder = { Text("Сообщение…", fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(0.7f), fontWeight = FontWeight.Medium) }, modifier = Modifier.fillMaxWidth(), colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent, focusedTextColor = MaterialTheme.colorScheme.onSurface, unfocusedTextColor = MaterialTheme.colorScheme.onSurface, cursorColor = MaterialTheme.colorScheme.primary), singleLine = false)
                     }
                     IconButton(onClick = {
                         if (input.isBlank()) {
@@ -501,7 +505,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
     if (showAttachSheet) {
         ModalBottomSheet(onDismissRequest = { showAttachSheet = false }) {
             Column(Modifier.padding(16.dp).fillMaxWidth()) {
-                Text("Прикрепить", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("Прикрепить", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Spacer(Modifier.height(12.dp))
                 ListItem(headlineContent = { Text("Галерея") }, leadingContent = { Icon(Icons.Default.PhotoLibrary, null) }, modifier = Modifier.clickable { showAttachSheet=false; galleryPicker.launch("image/*") })
                 ListItem(headlineContent = { Text("Камера") }, leadingContent = { Icon(Icons.Default.PhotoCamera, null) }, modifier = Modifier.clickable {
@@ -517,6 +521,54 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
             }
         }
     }
+    // участники группы/канала
+    if (showMembersSheet && detail != null) {
+        ModalBottomSheet(onDismissRequest = { showMembersSheet = false }) {
+            Column(Modifier.padding(16.dp).fillMaxWidth().navigationBarsPadding()) {
+                Text("Участники — ${detail!!.members.size}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("${detail!!.type} • владелец #${detail!!.ownerId}", fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(12.dp))
+                if (memberActionMsg != null) {
+                    Surface(color = Color(0xFFF1EDF6), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) { Text(memberActionMsg!!, fontSize = 13.sp, color = Color(0xFF7561A8), fontWeight = FontWeight.Medium, modifier = Modifier.padding(10.dp)) }
+                    Spacer(Modifier.height(8.dp))
+                }
+                LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    items(detail!!.members, key = { it.id }) { m ->
+                        val isMe = m.id == meId
+                        val isOwner = m.id == detail!!.ownerId
+                        ListItem(
+                            headlineContent = { Text(m.displayName + if (isMe) " (вы)" else "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = { Text("@${m.username}" + if (isOwner) " • владелец" else " • ${m.role}", fontSize = 12.sp, color = Color(0xFF8E8894)) },
+                            leadingContent = { CaduceiAvatar(url = m.avatarUrl?.let { ApiFactory.fileUrl(it) }, fallback = m.displayName.take(1), size = 42.dp) },
+                            trailingContent = {
+                                if (!isMe && meId == detail!!.ownerId && m.role != "owner") {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                api.removeMember(chatId, m.id)
+                                                memberActionMsg = "Удалён ${m.displayName}"
+                                                refreshDetail()
+                                            } catch (e: Exception) { memberActionMsg = e.message ?: "Ошибка удаления" }
+                                        }
+                                    }) { Text("Удалить", color = Color(0xFFB96467), fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                                } else if (isMe && detail!!.type != "direct") {
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try { api.removeMember(chatId, m.id); onBack() } catch (e: Exception) { memberActionMsg = e.message ?: "Ошибка выхода" }
+                                        }
+                                    }) { Text("Выйти", color = Color(0xFFB96467), fontSize = 12.sp) }
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(onClick = { showMembersSheet = false }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Text("Закрыть", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
     // fullscreen фото viewer
     if (selectedImageUrl != null) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { selectedImageUrl = null }) {
@@ -531,7 +583,7 @@ fun ChatScreen(chatId: Int, api: ApiService, socket: SocketManager, crypto: Cryp
 private fun PendingBubble(p: PendingMessage, onRetry:()->Unit, onCancel:()->Unit) {
     Surface(shape = RoundedCornerShape(17.dp,17.dp,5.dp,17.dp), color = Color(0xFFEAE4F2).copy(0.6f), shadowElevation = 1.dp, modifier = Modifier.widthIn(max=320.dp)) {
         Column(Modifier.padding(10.dp)) {
-            Text(p.text ?: "⏳ В очереди", fontSize = 12.sp, color = Color(0xFF2D2934).copy(0.6f))
+            Text(p.text ?: "⏳ В очереди", fontSize = 13.sp, color = Color(0xFF2D2934).copy(0.6f), fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Schedule, null, modifier=Modifier.size(12.dp), tint=Color(0xFF7561A8))
@@ -578,9 +630,9 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                     if (!msg.text.isNullOrBlank()) Spacer(Modifier.height(6.dp))
                 }
                 if (!msg.text.isNullOrBlank() && !msg.deleted && !(msg.type == "voice" && msg.fileUrl != null)) {
-                    Text(msg.text!!, fontSize = 12.sp, lineHeight = 17.sp, color = Color(0xFF2D2934))
+                    Text(msg.text!!, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFF2D2934), fontWeight = FontWeight.Medium)
                 }
-                if (msg.deleted) Text("Сообщение удалено", fontSize = 11.sp, color = Color(0xFF9B96A0))
+                if (msg.deleted) Text("Сообщение удалено", fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium)
                 if (hasFile && !isImageType && msg.type != "voice") {
                     if (msg.text.isNullOrBlank()) {
                         Surface(color = if (isMine) Color.White.copy(0.18f) else Color(0xFFF0EEF2), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -596,11 +648,11 @@ private fun MessageBubbleCaducei(msg: MessageDto, isMine: Boolean, isPending:Boo
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.createdAt)), fontSize = 9.sp, color = Color(0xFF99929F))
+                    Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(msg.createdAt)), fontSize = 11.sp, color = Color(0xFF8E8894), fontWeight = FontWeight.Medium)
                     if (isMine) {
                         Spacer(Modifier.width(4.dp))
                         if (isPending) Text("◷", fontSize = 9.sp, color = Color(0xFF99929F))
-                        else Text(if (isRead) "✓✓" else "✓", fontSize = 9.sp, color = if (isRead) Color(0xFF4FC3F7) else Color(0xFF99929F))
+                        else Text(if (isRead) "✓✓" else "✓", fontSize = 11.sp, color = if (isRead) Color(0xFF4FC3F7) else Color(0xFF99929F), fontWeight = FontWeight.Bold)
                     }
                     if (msg.editedAt != null) { Spacer(Modifier.width(4.dp)); Text("(изм.)", fontSize = 9.sp, color = Color(0xFF99929F)) }
                 }

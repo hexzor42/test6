@@ -153,7 +153,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
             }
             if (photos.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
-                Text("Фото профиля — ${photos.size}", fontSize = 11.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+                Text("Фото профиля — ${photos.size}", fontSize = 12.sp, color = Color(0xFF948E9A), fontWeight = FontWeight.Medium, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     items(photos.size) { idx ->
@@ -184,7 +184,7 @@ fun ProfileScreen(api: ApiService, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text(me?.displayName ?: displayName.ifBlank { "Загрузка..." }, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(me?.displayName ?: displayName.ifBlank { "Загрузка..." }, color = MaterialTheme.colorScheme.onBackground, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Text("@${me?.username ?: ""}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             if (me?.isVerified == true) {
                 Spacer(Modifier.height(6.dp))

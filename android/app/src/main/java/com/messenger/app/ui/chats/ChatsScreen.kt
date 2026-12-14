@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.messenger.app.data.local.PinnedChatsManager
 import com.messenger.app.data.local.SessionManager
 import com.messenger.app.data.remote.ApiFactory
 import com.messenger.app.data.remote.ApiService
@@ -67,8 +68,8 @@ fun ChatsScreen(
     var stories by remember { mutableStateOf<List<StoryFeedDto>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
-    // локальный пин - must be before filtered
-    var pinnedIds by remember { mutableStateOf(setOf<Int>()) }
+    val pinnedManager = remember(ctx) { PinnedChatsManager(ctx) }
+    val pinnedIds by pinnedManager.pinnedFlow.collectAsState(initial = emptySet())
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     suspend fun refresh() {
@@ -116,7 +117,7 @@ fun ChatsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BrandMark(30.dp)
                         Spacer(Modifier.width(9.dp))
-                        Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Caducei", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconButton(onClick = { /* focus search */ }) {
@@ -169,7 +170,7 @@ fun ChatsScreen(
                     FilterChip(
                         selected = sel,
                         onClick = { filter = f },
-                        label = { Text(f, fontSize = 11.sp) },
+                        label = { Text(f, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White,
@@ -199,11 +200,12 @@ fun ChatsScreen(
                                 isPinned = isPinned,
                                 onClick = { onOpenChat(chat.id) },
                                 onTogglePin = {
-                                    pinnedIds = if (isPinned) pinnedIds - chat.id else {
-                                        if (pinnedIds.size >= 5) {
-                                            // максимум 5 закреплённых — показываем, но не даём
-                                            pinnedIds
-                                        } else pinnedIds + chat.id
+                                    scope.launch {
+                                        if (pinnedIds.size >= 5 && !isPinned) {
+                                            // лимит 5 — можно показать тост, пока тихо
+                                        } else {
+                                            pinnedManager.toggle(chat.id, isPinned)
+                                        }
                                     }
                                 }
                             )
@@ -272,11 +274,11 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(chat.title ?: "Чат #${chat.id}", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false), color = MaterialTheme.colorScheme.onSurface)
+                Text(chat.title ?: "Чат #${chat.id}", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false), color = MaterialTheme.colorScheme.onSurface)
                 if (chat.otherUser?.isVerified == true) { Spacer(Modifier.width(4.dp)); VerifiedBadge(badge = chat.otherUser.verifiedBadge, size = 13.dp) }
                 if (chat.isEncrypted) { Spacer(Modifier.width(4.dp)); Icon(Icons.Default.Lock, null, tint = Color(0xFF7561A8), modifier = Modifier.size(13.dp)) }
                 Spacer(Modifier.width(6.dp))
-                Text(chat.lastAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", fontSize = 10.sp, color = Color(0xFF9B96A0))
+                Text(chat.lastAt?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it)) } ?: "", fontSize = 11.sp, color = Color(0xFF8E8798), fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -287,15 +289,15 @@ private fun ChatRowCaducei(chat: ChatDto, isPinned: Boolean, onClick: () -> Unit
                         "file" -> "Файл"
                         else -> "Начните общение"
                     },
-                    fontSize = 11.5.sp, color = Color(0xFF8C8791), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    fontSize = 13.sp, color = Color(0xFF706B77), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(6.dp))
                 if (chat.unread > 0) {
                     Box(modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary).padding(horizontal = 5.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                        Text(if (chat.unread > 99) "99+" else chat.unread.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (chat.unread > 99) "99+" else chat.unread.toString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 } else if (isPinned) {
-                    Text("⌖", fontSize = 12.sp, color = Color(0xFF9F9AA5))
+                    Icon(Icons.Default.PushPin, null, tint = Color(0xFF7561A8), modifier = Modifier.size(16.dp))
                 }
             }
         }

@@ -58,7 +58,7 @@ fun SettingsScreen(api: ApiService, onBack: () -> Unit, onProfile: () -> Unit = 
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                Column { Text("Настройки", fontSize = 24.sp, fontWeight = FontWeight.Bold); Text("Настройте Caducei под себя", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
+                Column { Text("Настройки", fontSize = 25.sp, fontWeight = FontWeight.Bold); Text("Настройте Caducei под себя", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp)) }
             }
             Spacer(Modifier.height(12.dp))
             // profile card — не показываем шаблонное имя пока грузится
@@ -117,7 +117,7 @@ private fun SettingRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
     Row(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1EDF6)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color(0xFF7561A8), modifier = Modifier.size(17.dp)) }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, fontSize = 10.sp, color = Color(0xFF99939E)) }
+        Column(Modifier.weight(1f)) { Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, fontSize = 11.sp, color = Color(0xFF99939E), fontWeight = FontWeight.Medium) }
         Text("›", color = Color(0xFFB0ABB5), fontSize = 19.sp)
     }
     Divider(color = Color(0xFFF3F1F4), thickness = 1.dp)
@@ -128,7 +128,7 @@ private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean, 
     Row(modifier = Modifier.fillMaxWidth().clickable { onToggle(!checked) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(modifier = Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFF1EDF6)), contentAlignment = Alignment.Center) { Icon(Icons.Default.DarkMode, null, tint = Color(0xFF7561A8), modifier = Modifier.size(17.dp)) }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) { Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, fontSize = 10.sp, color = Color(0xFF99939E)) }
+        Column(Modifier.weight(1f)) { Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text(subtitle, fontSize = 11.sp, color = Color(0xFF99939E), fontWeight = FontWeight.Medium) }
         Switch(checked = checked, onCheckedChange = onToggle, colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF7561A8)))
     }
     Divider(color = Color(0xFFF3F1F4))
