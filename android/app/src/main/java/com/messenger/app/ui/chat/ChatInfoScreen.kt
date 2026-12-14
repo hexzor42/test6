@@ -76,8 +76,7 @@ fun ChatInfoScreen(chatId: Int, api: ApiService, onBack: ()->Unit, onOpenUser:(I
             item {
                 Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     CaduceiAvatar(url = d.avatarUrl?.let{ ApiFactory.fileUrl(it) }, fallback = (d.title ?: "Чат").take(1), size = 84.dp, isMuted = isMuted, isArchived = isArchived)
-                    Spacer(Modifier.height(12.dp))
-                    Text(d.title ?: "Чат #${d.id}", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+CaduceiAvatar(url = d.avatarUrl?.let{ ApiFactory.fileUrl(it) }, fallback = (d.title ?: "Чат").take(1), size = 84.dp, isMuted = isMuted, isArchived = isArchived)                    Text(d.title ?: "Чат #${d.id}", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(4.dp))
                     val sub = when(d.type){ "direct" -> d.members.firstOrNull{ it.id != d.ownerId }?.let{ "@${it.username}" } ?: "Личный чат"; "group" -> "Группа • ${d.members.size} участников"; "channel" -> "Канал • ${d.members.size} подписчиков"; else -> d.type }
                     Text(sub, fontSize = 12.sp, color = Color(0xFF9B96A0), fontWeight = FontWeight.Medium)
