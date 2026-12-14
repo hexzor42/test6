@@ -39,7 +39,6 @@ fun CaduceiAvatar(url: String?, fallback: String, size: Dp = 48.dp, showOnline: 
                 'К' -> CaduceiColors.AvRose
                 else -> CaduceiColors.AvLilac
             }
-            // детерминированно по хешу для стабильности
             val hash = fallback.hashCode()
             val palettes = listOf(CaduceiColors.AvLilac, CaduceiColors.AvCoral, CaduceiColors.AvOlive, CaduceiColors.AvBlue, CaduceiColors.AvGold, CaduceiColors.AvRose)
             val chosen = palettes[Math.floorMod(hash, palettes.size)]
@@ -58,7 +57,6 @@ fun CaduceiAvatar(url: String?, fallback: String, size: Dp = 48.dp, showOnline: 
     }
 }
 
-// Совместимость со старым импортом com.messenger.app.ui.chats.Avatar
 @Composable
 fun Avatar(url: String?, fallback: String, size: Int = 36) {
     CaduceiAvatar(url = url, fallback = fallback, size = size.dp)
@@ -69,7 +67,6 @@ fun AvatarPremium(url: String?, fallback: String, size: Int = 54) {
     CaduceiAvatar(url = url, fallback = fallback, size = size.dp)
 }
 
-// Brand mark "C" с кадуцеем — как на выбранном скрине
 @Composable
 fun BrandMark(size: Dp = 30.dp) {
     androidx.compose.foundation.Image(
